@@ -543,7 +543,7 @@
   const SETTLEMENT_STATUS = 'UNVERIFIED — official settlement data unavailable';
   function chainlinkFresh(ref, now) {
     if (!ref || ref.price == null || !ref.open) return false;
-    return (now - ref.received <= CHAINLINK_FRESH_MS) && (now - ref.timestamp <= CHAINLINK_FRESH_MS);
+    return Number.isFinite(ref.received) && Number.isFinite(ref.timestamp) && now >= ref.received && now >= ref.timestamp && (now - ref.received <= CHAINLINK_FRESH_MS) && (now - ref.timestamp <= CHAINLINK_FRESH_MS);
   }
   // Chainlink distance to the price to beat — computed from the Chainlink
   // reference ONLY, and only while that reference is fresh. Null otherwise
@@ -1866,8 +1866,120 @@
     distRow.style.cssText = 'padding:2px 0 8px;font-size:13px';
     const host = $('distPrice') && $('distPrice').parentElement;
     if (host && host.appendChild) { host.appendChild(row); host.appendChild(distRow); }
+    const venue = document.createElement('select');
+    venue.setAttribute('aria-label', 'Price reference');
+    venue.innerHTML = '<option value="poly">Polymarket reference</option><option value="cb">Coinbase spot</option><option value="kalshi">Kalshi BRTI (unavailable)</option>';
+    const headline = document.createElement('div');
+    headline.className = 'dist-price';
+    const venueDistance = document.createElement('div');
+    venueDistance.className = 'dist-val';
+    const panel = document.createElement('div');
+    panel.style.cssText = 'padding:8px 0';
+    panel.append(venue, headline, venueDistance);
+    if (host) host.prepend(panel);
+    venue.onchange = () => show();
     let socket, retry = 1000, ping;
     function show() {
+      const t = Date.now(), refNow = state.polyRef;
+      const isPoly = venue.value === 'poly';
+      const price = isPoly ? (chainlinkFresh(refNow,t) ? refNow.price : null) : venue.value === 'cb' ? state.lastPrice : null;
+      headline.textContent = price == null ? 'Reference unavailable / stale' : '
+      const now = Date.now();
+      const ref = state.polyRef;
+      if (!chainlinkFresh(ref, now)) {
+        row.textContent = 'Polymarket Chainlink reference: unavailable / stale';
+        distRow.textContent = state.strike != null ? 'Chainlink reference stale \u2014 distance not shown' : '';
+        return;
+      }
+      const age = now - ref.timestamp;
+      row.textContent = 'Polymarket Chainlink reference: $' + fmt(ref.price) + ' \u00b7 source age ' + Math.round(age) + ' ms (local clock)';
+      const cd = chainlinkDistance(ref, state.strike, now);
+      distRow.textContent = cd
+        ? 'Chainlink distance to price to beat: ' + (cd.delta >= 0 ? '+' : '-') + '$' + fmt(Math.abs(cd.delta)) + (cd.side === 'at' ? ' (at the price to beat)' : ' (' + cd.side + ')')
+        : '';
+    }
+    function open() {
+      socket = new WebSocket('wss://ws-live-data.polymarket.com');
+      socket.onopen = () => {
+        retry = 1000;
+        state.polyRef.open = true;
+        socket.send(JSON.stringify({ action: 'subscribe', subscriptions: [{ topic: 'crypto_prices_chainlink', type: '*', filters: JSON.stringify({ symbol: 'btc/usd' }) }] }));
+        ping = setInterval(() => { if (socket.readyState === 1) socket.send('PING'); }, 5000);
+      };
+      socket.onmessage = e => {
+        let m; try { m = JSON.parse(e.data); } catch { return; }
+        const p = m.payload;
+        if (m.topic !== 'crypto_prices_chainlink' || !p || String(p.symbol).toLowerCase() !== 'btc/usd') return;
+        const price = Number(p.value), timestamp = Number(p.timestamp);
+        if (!Number.isFinite(price) || price <= 0 || !Number.isFinite(timestamp) || timestamp < 1e12 || (state.polyRef.timestamp && timestamp < state.polyRef.timestamp)) return;
+        state.polyRef = { price, timestamp, received: Date.now(), open: true };
+        show();
+      };
+      socket.onclose = () => { clearInterval(ping); state.polyRef.open = false; show(); setTimeout(open, retry); retry = Math.min(30000, retry * 2); };
+      socket.onerror = () => socket.close();
+    }
+    setInterval(show, 1000); show(); open();
+  }
+
+  connectCoinbase();
+  connectPolyReference();
+  connectLiquidations();
+  fetchPolymarketIntl();
+  fetchPolymarketUS();
+  fetchKalshi();
+})();
+ + fmt(price);
+      const delta = price != null && state.strike != null ? price - state.strike : null;
+      venueDistance.textContent = delta == null ? 'Distance unavailable' : (delta >= 0 ? '+' : '-') + '
+      const now = Date.now();
+      const ref = state.polyRef;
+      if (!chainlinkFresh(ref, now)) {
+        row.textContent = 'Polymarket Chainlink reference: unavailable / stale';
+        distRow.textContent = state.strike != null ? 'Chainlink reference stale \u2014 distance not shown' : '';
+        return;
+      }
+      const age = now - ref.timestamp;
+      row.textContent = 'Polymarket Chainlink reference: $' + fmt(ref.price) + ' \u00b7 source age ' + Math.round(age) + ' ms (local clock)';
+      const cd = chainlinkDistance(ref, state.strike, now);
+      distRow.textContent = cd
+        ? 'Chainlink distance to price to beat: ' + (cd.delta >= 0 ? '+' : '-') + '$' + fmt(Math.abs(cd.delta)) + (cd.side === 'at' ? ' (at the price to beat)' : ' (' + cd.side + ')')
+        : '';
+    }
+    function open() {
+      socket = new WebSocket('wss://ws-live-data.polymarket.com');
+      socket.onopen = () => {
+        retry = 1000;
+        state.polyRef.open = true;
+        socket.send(JSON.stringify({ action: 'subscribe', subscriptions: [{ topic: 'crypto_prices_chainlink', type: '*', filters: JSON.stringify({ symbol: 'btc/usd' }) }] }));
+        ping = setInterval(() => { if (socket.readyState === 1) socket.send('PING'); }, 5000);
+      };
+      socket.onmessage = e => {
+        let m; try { m = JSON.parse(e.data); } catch { return; }
+        const p = m.payload;
+        if (m.topic !== 'crypto_prices_chainlink' || !p || String(p.symbol).toLowerCase() !== 'btc/usd') return;
+        const price = Number(p.value), timestamp = Number(p.timestamp);
+        if (!Number.isFinite(price) || price <= 0 || !Number.isFinite(timestamp) || timestamp < 1e12 || (state.polyRef.timestamp && timestamp < state.polyRef.timestamp)) return;
+        state.polyRef = { price, timestamp, received: Date.now(), open: true };
+        show();
+      };
+      socket.onclose = () => { clearInterval(ping); state.polyRef.open = false; show(); setTimeout(open, retry); retry = Math.min(30000, retry * 2); };
+      socket.onerror = () => socket.close();
+    }
+    setInterval(show, 1000); show(); open();
+  }
+
+  connectCoinbase();
+  connectPolyReference();
+  connectLiquidations();
+  fetchPolymarketIntl();
+  fetchPolymarketUS();
+  fetchKalshi();
+})();
+ + fmt(Math.abs(delta)) + ' vs strike';
+      venueDistance.className = 'dist-val ' + (delta > 0 ? 'pos' : delta < 0 ? 'neg' : '');
+      if (isPoly && price != null) headline.textContent += ' · Chainlink reference';
+      if (isPoly && price != null) venueDistance.textContent += ' · source age ' + Math.round(t-refNow.timestamp) + ' ms';
+
       const now = Date.now();
       const ref = state.polyRef;
       if (!chainlinkFresh(ref, now)) {
