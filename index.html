@@ -33,6 +33,66 @@
   <div class="stat"><div class="lbl">Book imbalance</div><div id="bookImb">—</div></div>
 </div>
 
+<main>
+  <!-- MAIN VIEW (TASK-0060): single-screen strike-aware view -->
+  <section id="mainView">
+    <div class="cand-block">
+      <div class="cand-label">Candidate status <span class="tag warn">HEURISTIC — NOT A PREDICTION</span></div>
+      <div class="cand-status wait" id="candStatus">WAIT</div>
+      <div class="cand-reason" id="candReason">Loading…</div>
+      <div class="cand-detail" id="candDetail"></div>
+    </div>
+
+    <div class="strike-panel">
+      <label class="strike-label">Price to beat (strike) — your contract's reference price, entered by you. Never auto-filled.
+        <span class="strike-input-row">
+          <input type="number" id="strikeInput" step="0.01" min="0" placeholder="e.g. 90250" inputmode="decimal">
+          <button class="btn small ghost" id="strikeClear" type="button">Clear</button>
+        </span>
+      </label>
+      <div class="dist-row">
+        <div><span class="lbl">BTC-USD now · Coinbase spot</span><div class="dist-price" id="distPrice">—</div></div>
+        <div><span class="lbl">Distance to strike (live − strike)</span><div class="dist-val" id="distValue">Enter the price to beat to see distance</div></div>
+      </div>
+      <div class="cd-row"><span>5-min window · closes in <b id="cdMain">--:--</b> · wall-clock :00/:05 boundaries</span></div>
+      <p class="fine proxy-note">Coinbase spot is a proxy — Kalshi settles on BRTI, Polymarket on Chainlink; settlement alignment unverified.</p>
+    </div>
+
+    <div class="charts-grid">
+      <div class="chart-card">
+        <div class="chart-head"><span>BTC-USD · 1 minute</span></div>
+        <div class="chart-wrap">
+          <canvas id="chart1m" height="240"></canvas>
+          <div class="chart-overlay" id="chartOverlay1m">Loading candles…</div>
+        </div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-head"><span>BTC-USD · 5 minutes</span></div>
+        <div class="chart-wrap">
+          <canvas id="chart5m" height="240"></canvas>
+          <div class="chart-overlay" id="chartOverlay5m">Loading candles…</div>
+        </div>
+      </div>
+    </div>
+    <div class="legend">
+      <span><i class="sw up"></i> Bullish candle</span>
+      <span><i class="sw down"></i> Bearish candle</span>
+      <span><i class="sw sr"></i> S/R level</span>
+      <span><i class="sw strike"></i> Your strike</span>
+      <span><i class="sw lastp"></i> Last price</span>
+    </div>
+
+    <div class="sr-near">
+      <h3>Nearest support / resistance <span class="tag">5m pivots · market-derived — never adjusted for your strike</span></h3>
+      <div id="srNear">Waiting for 5m candles…</div>
+      <div class="target-line" id="targetLine"></div>
+    </div>
+
+    <label class="alert-toggle main-alerts"><input type="checkbox" id="alertsToggle"> Audible alerts</label>
+  </section>
+
+  <button id="advToggle" class="adv-toggle" type="button">Advanced ▸ — signals, contracts, liquidations, backtest, journal &amp; paper trading</button>
+  <div id="advancedWrap" class="hidden">
 <nav class="tabs" role="tablist">
   <button class="tab active" data-tab="chart" role="tab">Chart</button>
   <button class="tab" data-tab="signals" role="tab">Signals <span class="count" id="sigCount">0</span></button>
@@ -41,8 +101,6 @@
   <button class="tab" data-tab="backtest" role="tab">Backtest</button>
   <button class="tab" data-tab="journal" role="tab">Journal</button>
 </nav>
-
-<main>
   <!-- CHART -->
   <section id="tab-chart" class="panel active">
     <div class="tf-row">
@@ -55,7 +113,6 @@
         <span>5m close <b id="cd5m">--:--</b></span>
         <span>15m close <b id="cd15m">--:--</b></span>
       </div>
-      <label class="alert-toggle"><input type="checkbox" id="alertsToggle"> Audible alerts</label>
     </div>
     <div class="chart-wrap">
       <canvas id="chart" height="340"></canvas>
@@ -217,11 +274,12 @@
     <div class="journal-actions"><button id="journalExport" class="btn small">Export JSON</button> <button id="journalClear" class="btn small danger">Clear journal</button></div>
     <ul id="journalList" class="journal-list"></ul>
   </section>
+  </div><!-- /advancedWrap -->
 </main>
 
 <footer>
   <p><b>Paper trading only.</b> This terminal places no real orders, holds no account secrets, and requires no login. All live numbers are labeled with their venue and timestamp. Heuristic signal scores are not probabilities and not win rates. Nothing here is financial advice, and no profitability or guaranteed return is claimed — ever.</p>
-  <p class="fine">Data sources: Coinbase Exchange (spot, public WS/REST) · Polymarket Gamma/CLOB + Polymarket US gateway (public REST) · Kalshi public API (browser-blocked — manual/proxy only) · Binance USD-M + Bybit public liquidation streams (observed events). Settlement: Polymarket intl — Chainlink BTC-USD TWAP; Kalshi — CF Benchmarks BRTI. Built for TASK-0059.</p>
+  <p class="fine">Data sources: Coinbase Exchange (spot, public WS/REST) · Polymarket Gamma/CLOB + Polymarket US gateway (public REST) · Kalshi public API (browser-blocked — manual/proxy only) · Binance USD-M + Bybit public liquidation streams (observed events). Settlement: Polymarket intl — Chainlink BTC-USD TWAP; Kalshi — CF Benchmarks BRTI. Built for TASK-0059; single-screen main view added in TASK-0060.</p>
 </footer>
 
 <script src="app.js"></script>

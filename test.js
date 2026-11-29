@@ -166,6 +166,49 @@ check('backtest: flat data produces zero trades (no false signals)', () => {
   const res = CST.backtest(c, 'confirmation', { timeframe: '15m' });
   assert.strictEqual(res.trades, 0);
 });
+// --- TASK-0060: strike-aware candidate status ---
+const longSig = { direction: 'long', entry: 100, invalidation: 95 };
+const shortSig = { direction: 'short', entry: 100, invalidation: 105 };
+check('candidateStatus: LONG signal + price above strike → UP', () => {
+  const r = CST.candidateStatus({ strike: 100, lastPrice: 105, signal: longSig, openPosition: null });
+  assert.strictEqual(r.status, 'UP');
+});
+check('candidateStatus: SHORT signal + price below strike → DOWN', () => {
+  const r = CST.candidateStatus({ strike: 100, lastPrice: 95, signal: shortSig, openPosition: null });
+  assert.strictEqual(r.status, 'DOWN');
+});
+check('candidateStatus: no strike entered → WAIT', () => {
+  const r = CST.candidateStatus({ strike: null, lastPrice: 105, signal: longSig, openPosition: null });
+  assert.strictEqual(r.status, 'WAIT');
+});
+check('candidateStatus: LONG signal but price below strike → WAIT', () => {
+  const r = CST.candidateStatus({ strike: 100, lastPrice: 99, signal: longSig, openPosition: null });
+  assert.strictEqual(r.status, 'WAIT');
+});
+check('candidateStatus: SHORT signal but price above strike → WAIT', () => {
+  const r = CST.candidateStatus({ strike: 100, lastPrice: 101, signal: shortSig, openPosition: null });
+  assert.strictEqual(r.status, 'WAIT');
+});
+check('candidateStatus: no signal → WAIT', () => {
+  const r = CST.candidateStatus({ strike: 100, lastPrice: 105, signal: null, openPosition: null });
+  assert.strictEqual(r.status, 'WAIT');
+});
+check('candidateStatus: open long position + price back below strike → EXIT', () => {
+  const r = CST.candidateStatus({ strike: 100, lastPrice: 98, signal: longSig, openPosition: { side: 'long', stop: 90 } });
+  assert.strictEqual(r.status, 'EXIT');
+});
+check('candidateStatus: open short position + price hits invalidation → EXIT', () => {
+  const r = CST.candidateStatus({ strike: 100, lastPrice: 106, signal: null, openPosition: { side: 'short', stop: 105 } });
+  assert.strictEqual(r.status, 'EXIT');
+});
+check('candidateStatus: open long position, price at invalidation → EXIT even without strike cross', () => {
+  const r = CST.candidateStatus({ strike: 90, lastPrice: 95, signal: null, openPosition: { side: 'long', stop: 95 } });
+  assert.strictEqual(r.status, 'EXIT');
+});
+check('candidateStatus: open position healthy + aligned signal → stays UP (EXIT has priority, not exclusivity)', () => {
+  const r = CST.candidateStatus({ strike: 100, lastPrice: 110, signal: longSig, openPosition: { side: 'long', stop: 95 } });
+  assert.strictEqual(r.status, 'UP');
+});
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

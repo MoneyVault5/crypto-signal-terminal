@@ -1,4 +1,4 @@
-/* Crypto Signal Terminal — TASK-0059
+/* Crypto Signal Terminal — TASK-0059, main-view simplification TASK-0060
    Standalone mobile-first BTC analytics. Paper trading only. No real orders.
    All live data is labeled with venue + timestamp. Heuristic scores are NOT probabilities.
    Signals are computed ONLY on closed candles (non-repainting). */
@@ -296,9 +296,41 @@
     };
   }
 
+  // ---------- strike-aware candidate status (pure, heuristic — TASK-0060) ----------
+  // The directional call comes ONLY from computeSignal on closed 5m candles
+  // (non-repainting). The LIVE price is used only for strike distance and for
+  // exit checks on an open paper position. Returns {status, reason} with
+  // status one of 'UP' | 'DOWN' | 'WAIT' | 'EXIT'. This is a heuristic
+  // candidate label, not a prediction.
+  // input: { strike, lastPrice, signal, openPosition:{side, stop} | null }
+  function candidateStatus(input) {
+    const strike = input.strike != null ? input.strike : null;
+    const price = input.lastPrice != null ? input.lastPrice : null;
+    const sig = input.signal || null;
+    const pos = input.openPosition || null;
+    // EXIT first: an open paper position whose thesis is broken.
+    if (pos && price != null) {
+      const stop = pos.stop != null ? pos.stop : null;
+      if (pos.side === 'long') {
+        if (strike != null && price < strike) return { status: 'EXIT', reason: 'Open long paper position and live price is back below your strike ($' + fmt0(strike) + ').' };
+        if (stop != null && price <= stop) return { status: 'EXIT', reason: 'Open long paper position and live price hit its invalidation / stop ($' + fmt0(stop) + ').' };
+      } else if (pos.side === 'short') {
+        if (strike != null && price > strike) return { status: 'EXIT', reason: 'Open short paper position and live price is back above your strike ($' + fmt0(strike) + ').' };
+        if (stop != null && price >= stop) return { status: 'EXIT', reason: 'Open short paper position and live price hit its invalidation / stop ($' + fmt0(stop) + ').' };
+      }
+    }
+    if (strike == null) return { status: 'WAIT', reason: 'No price to beat entered — enter the strike to activate the strike-aware candidate.' };
+    if (price == null) return { status: 'WAIT', reason: 'Waiting for the live Coinbase price.' };
+    if (!sig) return { status: 'WAIT', reason: 'No 5m closed-candle signal right now (no-trade state). Waiting is a valid outcome.' };
+    if (sig.direction === 'long' && price > strike) return { status: 'UP', reason: '5m closed-candle LONG signal and live price is above your strike.' };
+    if (sig.direction === 'short' && price < strike) return { status: 'DOWN', reason: '5m closed-candle SHORT signal and live price is below your strike.' };
+    if (sig.direction === 'long') return { status: 'WAIT', reason: '5m LONG signal, but live price is at or below your strike — the Up side is not currently winning.' };
+    return { status: 'WAIT', reason: '5m SHORT signal, but live price is at or above your strike — the Down side is not currently winning.' };
+  }
+
   // Expose pure functions for Node-based unit tests
-  if (typeof window !== 'undefined') window.CST = { sma, ema, rsi, atr, findPivots, clusterLevels, detectDivergence, vwap, computeSignal, backtest, bucketStart, tfSeconds };
-  if (typeof module !== 'undefined') module.exports = { sma, ema, rsi, atr, findPivots, clusterLevels, detectDivergence, vwap, computeSignal, backtest, bucketStart, tfSeconds };
+  if (typeof window !== 'undefined') window.CST = { sma, ema, rsi, atr, findPivots, clusterLevels, detectDivergence, vwap, computeSignal, backtest, bucketStart, tfSeconds, candidateStatus };
+  if (typeof module !== 'undefined') module.exports = { sma, ema, rsi, atr, findPivots, clusterLevels, detectDivergence, vwap, computeSignal, backtest, bucketStart, tfSeconds, candidateStatus };
 
   // ---------- state ----------
   const state = {
@@ -313,6 +345,7 @@
     lastTickAt: 0, lastMsgAt: 0,
     cbConnected: false, cbReconnects: 0,
     mode: 'confirmation', sigTf: '15m',
+    strike: null, _sigCache: null,
     signals: [], journal: [], paper: [],
     liq: [], liqBin: 0, liqByb: 0,
     polyIntl: null, polyUS: null,
@@ -326,6 +359,8 @@
       state.journal = JSON.parse(localStorage.getItem('cst_journal') || '[]');
       state.paper = JSON.parse(localStorage.getItem('cst_paper') || '[]');
       state.alerted = new Set(JSON.parse(localStorage.getItem('cst_alerted') || '[]'));
+      const sk = parseFloat(localStorage.getItem('cst_strike'));
+      state.strike = (isFinite(sk) && sk > 0) ? sk : null;
     } catch (e) { /* fresh start */ }
   }
   function saveStore() {
@@ -333,6 +368,7 @@
       localStorage.setItem('cst_journal', JSON.stringify(state.journal.slice(-300)));
       localStorage.setItem('cst_paper', JSON.stringify(state.paper.slice(-200)));
       localStorage.setItem('cst_alerted', JSON.stringify([...state.alerted].slice(-200)));
+      localStorage.setItem('cst_strike', state.strike ? String(state.strike) : '');
     } catch (e) { /* storage unavailable — journal stays in-memory */ }
   }
 
@@ -353,9 +389,8 @@
 
   // ---------- Coinbase REST bootstrap ----------
   async function bootstrapCandles() {
-    const overlay = $('chartOverlay');
-    overlay.textContent = 'Loading candles from Coinbase…';
-    overlay.classList.remove('hidden');
+    const overlays = ['chartOverlay', 'chartOverlay1m', 'chartOverlay5m'].map(id => $(id)).filter(Boolean);
+    for (const o of overlays) { o.textContent = 'Loading candles from Coinbase…'; o.classList.remove('hidden'); }
     const now = nowMs();
     for (const tf of ['1m', '5m', '15m']) {
       const gran = tfSeconds[tf];
@@ -373,7 +408,7 @@
       }
     }
     state.bootstrapped = state.candles['15m'].length > 50;
-    overlay.classList.add('hidden');
+    for (const o of overlays) o.classList.add('hidden');
     renderAll();
   }
 
@@ -465,10 +500,13 @@
     $('staleBadge').classList.toggle('hidden', !stale);
     if (state.cbConnected) $('latency').textContent = 'last msg ' + (gap < 1000 ? '<1s' : Math.round(gap / 1000) + 's') + ' ago';
     else $('latency').textContent = 'latency —';
-    // countdowns to 5m / 15m candle close
+    // countdowns to 5m / 15m candle close (epoch-aligned = wall-clock boundaries)
     const now = nowMs();
     $('cd5m').textContent = countdown(now, 300000);
     $('cd15m').textContent = countdown(now, 900000);
+    $('cdMain').textContent = countdown(now, 300000);
+    // main-view status refresh (distance/status use the live price)
+    renderMainStatus();
     // paper-trade live P&L refresh
     renderPaper();
   }, 1000);
@@ -510,15 +548,19 @@
   }
 
   // ---------- chart rendering ----------
-  function renderChart() {
-    const canvas = $('chart');
+  // Parameterized canvas renderer. The advanced chart uses every feature
+  // (EMA, volume, signal markers); the two main-screen charts stay clean:
+  // candles + S/R lines + strike line + last-price line only.
+  function drawChart(canvas, tf, opts) {
+    const o = Object.assign({ height: 340, ema: true, volume: true, markers: true, srCount: 3, strikeLine: true }, opts || {});
+    if (!canvas) return;
     const ctx = canvas.getContext('2d');
     const dpr = window.devicePixelRatio || 1;
-    const w = canvas.clientWidth, h = 340;
+    const w = canvas.clientWidth, h = o.height;
     if (canvas.width !== w * dpr) { canvas.width = w * dpr; canvas.height = h * dpr; }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
-    const candles = state.candles[state.tf];
+    const candles = state.candles[tf];
     if (!candles || candles.length < 10) {
       ctx.fillStyle = '#8b93a5'; ctx.font = '13px sans-serif';
       ctx.fillText('Waiting for candle data…', 16, 40);
@@ -528,8 +570,9 @@
     const data = candles.slice(-N);
     let lo = Infinity, hi = -Infinity;
     for (const c of data) { lo = Math.min(lo, c.low); hi = Math.max(hi, c.high); }
+    if (o.strikeLine && state.strike) { lo = Math.min(lo, state.strike); hi = Math.max(hi, state.strike); }
     const pad = (hi - lo) * 0.08 || 1; lo -= pad; hi += pad;
-    const plotH = h - 46, volH = 30;
+    const plotH = o.volume ? h - 46 : h - 30, volH = 30;
     const x = (i) => (i + 0.5) * (w / N);
     const y = (p) => 8 + (hi - p) / (hi - lo) * plotH;
     const bw = Math.max(2, w / N * 0.62);
@@ -539,7 +582,7 @@
     // S/R lines
     const lvls = clusterLevels(candles);
     ctx.setLineDash([4, 4]);
-    for (const l of [...lvls.resist.slice(0, 3), ...lvls.support.slice(0, 3)]) {
+    for (const l of [...lvls.resist.slice(0, o.srCount), ...lvls.support.slice(0, o.srCount)]) {
       if (l.price < lo || l.price > hi) continue;
       ctx.strokeStyle = l.strength === 'major' ? '#ffb300' : l.strength === 'significant' ? '#b07d2b' : '#5a4a1f';
       ctx.beginPath(); ctx.moveTo(0, y(l.price)); ctx.lineTo(w, y(l.price)); ctx.stroke();
@@ -547,6 +590,14 @@
       ctx.fillText('$' + fmt0(l.price) + ' ' + l.strength, 4, y(l.price) - 3);
     }
     ctx.setLineDash([]);
+    // strike line (the user-entered price to beat — drawn as entered, never derived or shifted)
+    if (o.strikeLine && state.strike && state.strike >= lo && state.strike <= hi) {
+      ctx.strokeStyle = '#42a5f5'; ctx.setLineDash([6, 3]);
+      ctx.beginPath(); ctx.moveTo(0, y(state.strike)); ctx.lineTo(w, y(state.strike)); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = '#42a5f5'; ctx.font = 'bold 10px sans-serif';
+      ctx.fillText('STRIKE $' + fmt0(state.strike), 4, y(state.strike) - 3);
+    }
     // candles + volume
     let maxV = 0; for (const c of data) maxV = Math.max(maxV, c.volume);
     for (let i = 0; i < data.length; i++) {
@@ -556,10 +607,12 @@
       ctx.beginPath(); ctx.moveTo(x(i), y(c.high)); ctx.lineTo(x(i), y(c.low)); ctx.stroke();
       const top = y(Math.max(c.open, c.close)), bot = y(Math.min(c.open, c.close));
       ctx.fillRect(x(i) - bw / 2, top, bw, Math.max(1, bot - top));
-      ctx.globalAlpha = 0.35;
-      const vh = maxV ? c.volume / maxV * volH : 0;
-      ctx.fillRect(x(i) - bw / 2, h - 8 - vh, bw, vh);
-      ctx.globalAlpha = 1;
+      if (o.volume) {
+        ctx.globalAlpha = 0.35;
+        const vh = maxV ? c.volume / maxV * volH : 0;
+        ctx.fillRect(x(i) - bw / 2, h - 8 - vh, bw, vh);
+        ctx.globalAlpha = 1;
+      }
     }
     // EMA overlays
     function drawEma(arr, color) {
@@ -572,9 +625,9 @@
       }
       ctx.stroke(); ctx.lineWidth = 1;
     }
-    drawEma(e9, '#42a5f5'); drawEma(e21, '#ab47bc');
-    // signal markers (closed candles only)
-    for (const s of state.signals.filter(s => s.timeframe === state.tf)) {
+    if (o.ema) { drawEma(e9, '#42a5f5'); drawEma(e21, '#ab47bc'); }
+    // signal markers (closed candles only; advanced chart only)
+    for (const s of o.markers ? state.signals.filter(s => s.timeframe === tf) : []) {
       const idx = data.findIndex(c => c.time === s.time);
       if (idx < 0) continue;
       const c = data[idx];
@@ -595,6 +648,77 @@
     for (let i = 0; i < data.length; i += Math.ceil(N / 5)) {
       const d = new Date(data[i].time);
       ctx.fillText(d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), x(i) - 14, h - 12);
+    }
+  }
+  function renderChart() { drawChart($('chart'), state.tf, { height: 340, ema: true, volume: true, markers: true }); }
+  function renderMainCharts() {
+    const clean = { height: 240, ema: false, volume: false, markers: false };
+    drawChart($('chart1m'), '1m', clean);
+    drawChart($('chart5m'), '5m', clean);
+  }
+
+  // Latest closed-candle signal for a timeframe, cached per closed candle +
+  // mode so per-tick renders stay cheap. Same inputs as evaluateSignals;
+  // never journals or alerts — display only.
+  function currentSignal(tf) {
+    const closed = state.candles[tf].slice(0, -1); // exclude the live candle
+    if (closed.length < 40) return null;
+    const key = tf + '|' + state.mode + '|' + closed[closed.length - 1].time;
+    if (state._sigCache && state._sigCache.key === key) return state._sigCache.sig;
+    const sig = computeSignal(closed, state.mode, {
+      timeframe: tf, bookImbalance: state.bookImbalance,
+      aggressorDelta: state.aggressorDelta, levels: clusterLevels(closed)
+    });
+    state._sigCache = { key, sig };
+    return sig;
+  }
+
+  // ---------- main view (TASK-0060) ----------
+  function renderMain() {
+    renderMainCharts();
+    renderMainStatus();
+  }
+  function renderMainStatus() {
+    const price = state.lastPrice, strike = state.strike;
+    $('distPrice').textContent = price != null ? '$' + fmt(price) : '—';
+    const dEl = $('distValue');
+    if (strike == null) {
+      dEl.textContent = 'Enter the price to beat to see distance';
+      dEl.className = 'dist-val';
+    } else if (price == null) {
+      dEl.textContent = '—';
+      dEl.className = 'dist-val';
+    } else {
+      const d = price - strike, pct = d / strike * 100;
+      dEl.textContent = (d >= 0 ? '+' : '-') + '$' + fmt(Math.abs(d)) + ' (' + (d >= 0 ? '+' : '-') + Math.abs(pct).toFixed(3) + '%)';
+      dEl.className = 'dist-val ' + (d > 0 ? 'pos' : d < 0 ? 'neg' : '');
+    }
+    // candidate status: 5m closed-candle engine + strike + open paper position
+    const sig5 = currentSignal('5m');
+    const openPos = state.paper.find(p => p.status === 'open') || null;
+    const res = candidateStatus({ strike, lastPrice: price, signal: sig5, openPosition: openPos ? { side: openPos.side, stop: openPos.stop } : null });
+    const stEl = $('candStatus');
+    stEl.textContent = res.status;
+    stEl.className = 'cand-status ' + res.status.toLowerCase();
+    $('candReason').textContent = res.reason;
+    $('candDetail').textContent = sig5
+      ? '5m engine: ' + sig5.direction.toUpperCase() + ' candidate · heuristic strength ' + sig5.score + '/100 (not a probability) · entry $' + fmt(sig5.entry) + ' · invalidation $' + fmt(sig5.invalidation) + ' · mode ' + state.mode + ' · closed candle ' + new Date(sig5.time).toLocaleTimeString()
+      : '5m engine: no signal on the last closed candle · mode ' + state.mode + ' · closed candles only (non-repainting)';
+    // nearest S/R + conditional targets — 5m clusterLevels output, market-derived only
+    const candles5 = state.candles['5m'];
+    if (candles5 && candles5.length >= 10) {
+      const lv = clusterLevels(candles5);
+      const R = lv.resist[0] || null, S = lv.support[0] || null;
+      const lvlTxt = (l, kind) => l
+        ? kind + ' <b>$' + fmt0(l.price) + '</b> <span class="badge ' + (l.strength === 'major' ? 'major' : l.strength === 'significant' ? 'sig' : 'minor') + '">' + l.strength.toUpperCase() + '</span> · ' + l.touches + ' touches'
+        : kind + ' <b>—</b>';
+      $('srNear').innerHTML = lvlTxt(R, 'Resistance') + ' &nbsp;·&nbsp; ' + lvlTxt(S, 'Support');
+      $('targetLine').textContent = strike != null
+        ? 'Above strike → target: resistance ' + (R ? '$' + fmt0(R.price) : '—') + ' · Below strike → target: support ' + (S ? '$' + fmt0(S.price) : '—')
+        : 'Conditional targets: above the strike → resistance ' + (R ? '$' + fmt0(R.price) : '—') + ' · below the strike → support ' + (S ? '$' + fmt0(S.price) : '—') + ' (enter a strike to activate)';
+    } else {
+      $('srNear').textContent = 'Waiting for 5m candles…';
+      $('targetLine').textContent = '';
     }
   }
 
@@ -684,7 +808,7 @@
   }
 
   function renderAll() {
-    renderChart(); renderIndicators(); renderSignals(); renderPaper(); renderJournal();
+    renderChart(); renderIndicators(); renderSignals(); renderPaper(); renderJournal(); renderMain();
   }
 
   // ---------- contracts: Polymarket (intl + US) ----------
@@ -967,11 +1091,35 @@
       state.tf = b.getAttribute('data-tf');
       renderAll();
     }));
-    $('modeSelect').addEventListener('change', (e) => { state.mode = e.target.value; renderSignals(); });
+    $('modeSelect').addEventListener('change', (e) => { state.mode = e.target.value; renderSignals(); renderMainStatus(); });
     $('sigTfSelect').addEventListener('change', (e) => { state.sigTf = e.target.value; renderSignals(); });
     $('alertsToggle').addEventListener('change', (e) => {
       state.audioOn = e.target.checked;
       if (state.audioOn) beep(660, 0.1);
+    });
+    // main view: strike input — user-entered only, never auto-filled or derived
+    const strikeEl = $('strikeInput');
+    if (state.strike) strikeEl.value = String(state.strike);
+    strikeEl.addEventListener('input', (e) => {
+      const v = parseFloat(e.target.value);
+      state.strike = (isFinite(v) && v > 0) ? v : null;
+      saveStore();
+      renderMain(); // strike line on both charts + distance + status update immediately
+    });
+    $('strikeClear').addEventListener('click', () => {
+      strikeEl.value = '';
+      state.strike = null;
+      saveStore();
+      renderMain();
+    });
+    // Advanced section toggle (everything else lives behind this)
+    $('advToggle').addEventListener('click', () => {
+      const wrap = $('advancedWrap');
+      const nowHidden = wrap.classList.toggle('hidden');
+      $('advToggle').textContent = nowHidden
+        ? 'Advanced ▸ — signals, contracts, liquidations, backtest, journal & paper trading'
+        : 'Advanced ▾ (tap to hide)';
+      if (!nowHidden) { renderChart(); renderLiq(); } // canvases need a redraw once visible (clientWidth was 0)
     });
     $('manCalc').addEventListener('click', calcManual);
     $('btRun').addEventListener('click', runBacktest);
@@ -992,7 +1140,7 @@
       if (!confirm('Clear the whole journal on this device?')) return;
       state.journal = []; saveStore(); renderJournal();
     });
-    window.addEventListener('resize', renderChart);
+    window.addEventListener('resize', () => { renderChart(); renderMainCharts(); });
     // refresh contract panels every 60s
     setInterval(() => { fetchPolymarketIntl(); fetchPolymarketUS(); }, 60000);
   }

@@ -35,7 +35,7 @@ a{color:var(--blue)}
   padding:8px 10px;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
 .tab.active{background:var(--panel2);color:var(--text);border-color:var(--border)}
 .tab .count{background:var(--accent);color:#111;border-radius:10px;padding:0 6px;font-size:11px;margin-left:2px}
-main{padding:10px 12px 20px;max-width:900px;margin:0 auto}
+main{padding:10px 12px 20px;max-width:1100px;margin:0 auto}
 .panel{display:none}
 .panel.active{display:block}
 .tf-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:8px}
@@ -123,7 +123,42 @@ select,input{font-size:14px;padding:7px 9px;border-radius:8px;border:1px solid v
 .journal-list{list-style:none;padding:0}
 .journal-list li{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:9px;margin:6px 0;font-size:12px}
 .journal-actions{margin:8px 0;display:flex;gap:8px}
-footer{max-width:900px;margin:0 auto;padding:16px 12px 40px;border-top:1px solid var(--border);font-size:12px;color:var(--muted)}
+footer{max-width:1100px;margin:0 auto;padding:16px 12px 40px;border-top:1px solid var(--border);font-size:12px;color:var(--muted)}
+/* ---- TASK-0060 main view ---- */
+.cand-block{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);
+  padding:12px;text-align:center;margin-bottom:12px}
+.cand-label{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.cand-status{font-size:44px;font-weight:800;letter-spacing:.04em;line-height:1.15;font-variant-numeric:tabular-nums}
+.cand-status.up{color:var(--green2)} .cand-status.down{color:var(--red2)}
+.cand-status.wait{color:var(--muted)} .cand-status.exit{color:var(--accent)}
+.cand-reason{font-size:13px;margin-top:2px}
+.cand-detail{font-size:12px;color:var(--muted);margin-top:4px;font-variant-numeric:tabular-nums}
+.strike-panel{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);
+  padding:12px;margin-bottom:12px}
+.strike-label{font-size:12px;color:var(--muted)}
+.strike-input-row{display:flex;gap:8px;margin-top:4px}
+.strike-input-row input{flex:1;font-size:18px;font-weight:700;padding:9px 10px}
+.dist-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+@media(max-width:560px){.dist-row{grid-template-columns:1fr}}
+.dist-row .lbl{font-size:11px;color:var(--muted)}
+.dist-price{font-size:22px;font-weight:800;font-variant-numeric:tabular-nums}
+.dist-val{font-size:22px;font-weight:800;font-variant-numeric:tabular-nums}
+.cd-row{margin-top:10px;font-size:13px;color:var(--muted)}
+.cd-row b{color:var(--text);font-variant-numeric:tabular-nums}
+.proxy-note{margin:6px 0 0}
+.charts-grid{display:grid;grid-template-columns:1fr;gap:12px}
+@media(min-width:820px){.charts-grid{grid-template-columns:1fr 1fr}}
+.chart-card{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);padding:8px}
+.chart-head{font-size:12px;font-weight:700;color:var(--muted);margin:0 0 6px 2px}
+.chart-wrap canvas{width:100%;display:block}
+.sw.strike{background:var(--blue)} .sw.lastp{background:#e6e9ef}
+.sr-near{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);
+  padding:4px 12px 12px;margin-top:4px;font-size:14px;font-variant-numeric:tabular-nums}
+.target-line{margin-top:8px;font-size:13px;color:var(--text)}
+.main-alerts{margin:10px 0 2px}
+.adv-toggle{width:100%;margin:14px 0 4px;background:var(--panel2);color:var(--text);
+  border:1px solid var(--border);border-radius:var(--radius);padding:12px;
+  font-size:14px;font-weight:700;cursor:pointer;text-align:left}
 #btResults table{width:100%;border-collapse:collapse;font-size:13px;margin:8px 0}
 #btResults td,#btResults th{border-bottom:1px solid var(--border);padding:5px 4px;text-align:right}
 #btResults td:first-child,#btResults th:first-child{text-align:left}
