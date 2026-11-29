@@ -1192,7 +1192,48 @@
     }
     saveStore(); renderAll();
   });
+  // Independent Polymarket reference feed; never substitute for Coinbase candles.
+  function connectPolyReference() {
+    const row = document.createElement('div');
+    row.className = 'fine';
+    row.style.cssText = 'padding:8px 0;font-size:13px';
+    $('distPrice').parentElement.appendChild(row);
+    let last = null, socket, retry = 1000, ping;
+    function show() {
+      if (!last || Date.now()-last.received > 10000 || Date.now()-last.timestamp > 10000 || socket?.readyState !== 1) {
+        row.textContent = 'Polymarket Chainlink reference: unavailable / stale'; return;
+      }
+      const age = Date.now()-last.timestamp;
+      const delta = state.strike ? ' · strike distance '+(last.price-state.strike>=0?'+':'')+fmt(last.price-state.strike) : '';
+      row.textContent = 'Polymarket Chainlink reference: 
+  fetchPolymarketIntl();
+  fetchPolymarketUS();
+  fetchKalshi();
+})();
++fmt(last.price)+delta+' · source age '+Math.round(age)+' ms (local clock)';
+    }
+    function open() {
+      socket = new WebSocket('wss://ws-live-data.polymarket.com');
+      socket.onopen = () => {
+        retry=1000;
+        socket.send(JSON.stringify({action:'subscribe',subscriptions:[{topic:'crypto_prices_chainlink',type:'*',filters:JSON.stringify({symbol:'btc/usd'})}]}));
+        ping=setInterval(()=>{if(socket.readyState===1)socket.send('PING');},5000);
+      };
+      socket.onmessage = e => {
+        let m; try {m=JSON.parse(e.data);} catch {return;}
+        const p=m.payload;
+        if(m.topic!=='crypto_prices_chainlink'||!p||String(p.symbol).toLowerCase()!=='btc/usd')return;
+        const price=Number(p.value), timestamp=Number(p.timestamp);
+        if(!Number.isFinite(price)||price<=0||!Number.isFinite(timestamp)||timestamp<1e12|| (last&&timestamp<last.timestamp))return;
+        last={price,timestamp,received:Date.now()};show();
+      };
+      socket.onclose=()=>{clearInterval(ping);show();setTimeout(open,retry);retry=Math.min(30000,retry*2);};
+      socket.onerror=()=>socket.close();
+    }
+    setInterval(show,1000);show();open();
+  }
   connectCoinbase();
+  connectPolyReference();
   connectLiquidations();
   fetchPolymarketIntl();
   fetchPolymarketUS();
