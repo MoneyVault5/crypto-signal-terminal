@@ -713,12 +713,11 @@
           if (ui >= 0) up = parseFloat(prices[ui]);
           if (di >= 0) down = parseFloat(prices[di]);
         } catch (e) { /* keep nulls */ }
-        const strike = /([\d,.]+)/.exec(m.question || '');
         html += `<div class="row"><span>Market</span><span>${m.question || m.slug}</span></div>
           <div class="row"><span>Up price</span><span class="price-up">${up != null ? (up * 100).toFixed(1) + '¢' : '—'}</span></div>
           <div class="row"><span>Down price</span><span class="price-down">${down != null ? (down * 100).toFixed(1) + '¢' : '—'}</span></div>
           <div class="row"><span>Ends</span><span>${m.endDate ? new Date(m.endDate).toLocaleString() : '—'}</span></div>
-          <div class="row"><span>Price to beat</span><span>${strike ? '$' + strike[1] : 'see market question'}</span></div>
+          <div class="row"><span>Price to beat</span><span>Not published in Polymarket's feed — it's the Chainlink BTC price at the ${new Date(ep * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} window start; check the market page</span></div>
           <div class="row"><span>Fee-aware break-even (Up)</span><span>${up != null ? 'win prob &gt; ' + (up * 100).toFixed(1) + '% to profit (no Polymarket trading fee)' : '—'}</span></div>
           <div class="row"><span>Settlement</span><span>Chainlink BTC-USD TWAP vs price at range start (per market)</span></div>`;
       }
