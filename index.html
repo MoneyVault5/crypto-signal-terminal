@@ -53,8 +53,8 @@
         </span>
       </label>
       <div class="dist-row">
-        <div><span class="lbl">BTC-USD now · Coinbase spot</span><div class="dist-price" id="distPrice">—</div></div>
-        <div><span class="lbl">Distance to strike (live − strike)</span><div class="dist-val" id="distValue">Enter the price to beat to see distance</div></div>
+        <div><span class="lbl" id="distPriceLabel">BTC-USD now · Polymarket Chainlink reference</span><div class="dist-price" id="distPrice">—</div></div>
+        <div><span class="lbl">Distance to strike (reference − strike)</span><div class="dist-val" id="distValue">Enter the price to beat to see distance</div></div>
       </div>
       <div class="contract-row">
         <span class="lbl">Contract length — signals only; you place trades manually, this app never trades</span>
@@ -296,7 +296,7 @@
 
 <footer>
   <p><b>Paper trading only.</b> This terminal places no real orders, holds no account secrets, and requires no login. All live numbers are labeled with their venue and timestamp. Heuristic signal scores are not probabilities and not win rates. Nothing here is financial advice, and no profitability or guaranteed return is claimed — ever.</p>
-  <p class="fine">Data sources: Coinbase Exchange (spot, public WS/REST) · Polymarket Gamma/CLOB + Polymarket US gateway (public REST) · Kalshi public API (browser-blocked — manual/proxy only) · Binance USD-M + Bybit public liquidation streams (observed events). Settlement: Polymarket intl — Chainlink BTC-USD TWAP; Kalshi — CF Benchmarks BRTI. Built for TASK-0059; single-screen main view added in TASK-0060.</p>
+  <p class="fine">Data sources: Coinbase Exchange (spot, public WS/REST) · Polymarket Gamma/CLOB + Polymarket US gateway (public REST) · Kalshi public API (browser-blocked — manual/proxy only) · Binance USD-M + Bybit public liquidation streams (observed events). Settlement: Polymarket intl — Chainlink BTC-USD TWAP; Kalshi — CF Benchmarks BRTI. Built for TASK-0059; single-screen main view added in TASK-0060; venue reference selector + status suppression added in TASK-0062.</p>
 </footer>
 
 <script src="app.js"></script>

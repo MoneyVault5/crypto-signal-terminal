@@ -11,7 +11,7 @@ function makeEl() {
     textContent: '', innerHTML: '', value: '', clientWidth: 800,
     style: {}, classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
     addEventListener() {}, querySelectorAll: () => [], getContext: () => makeCtx(),
-    setAttribute() {}, click() {},
+    setAttribute() {}, click() {}, append() {}, prepend() {}, appendChild() {},
   };
   return el;
 }
@@ -447,6 +447,150 @@ check('expiry outcomes are always projected (Coinbase) + UNVERIFIED, never a ver
   assert.ok(!/\bwon\b|\blost\b/i.test(txt), txt);
   assert.strictEqual(CST.OUTCOME_BASIS, 'Coinbase spot (proxy)');
   assert.strictEqual(CST.SETTLEMENT_STATUS, 'UNVERIFIED — official settlement data unavailable');
+});
+
+// ---------- fix pass: S3/R3 starvation (clustering tolerance) ----------
+check('selectLevels: tight-spaced clustered set yields S1/S2/S3 + R1/R2/R3 when merge tol matches clustering tol', () => {
+  // Levels $60 apart at $59k (0.10% spacing) — a realistic clustered set.
+  const levels = {
+    resist: [mkLvl(59060, 2), mkLvl(59120, 4), mkLvl(59180, 1)],
+    support: [mkLvl(58940, 3), mkLvl(58880, 5), mkLvl(58820, 2)],
+  };
+  // Root cause of the live defect: at the default 0.15% merge tolerance
+  // (~$88) these distinct levels collapse into one per side.
+  assert.strictEqual(CST.selectLevels(levels, 59000).length, 2);
+  // With the ranked path's matching 0.05% tolerance all six survive,
+  // nearest first on both sides.
+  const out = CST.selectLevels(levels, 59000, CST.RANKED_TOL_PCT);
+  assert.strictEqual(out.length, 6, 'expected 3R + 3S, got ' + out.length);
+  const R = out.filter(l => l.role === 'R'), S = out.filter(l => l.role === 'S');
+  assert.deepStrictEqual(R.map(l => [l.rank, l.price]), [[1, 59060], [2, 59120], [3, 59180]]);
+  assert.deepStrictEqual(S.map(l => [l.rank, l.price]), [[1, 58940], [2, 58880], [3, 58820]]);
+});
+check('rankedLevels: full-history zigzag yields 3 resistances + 3 supports, nearest first', () => {
+  // Linear ramps between turning points; each turning point is a clean
+  // 3/3 pivot. Highs: 59500/59700/59900/60100, lows: 58900/58700/59100/58500,
+  // final close 59300 sits mid-range.
+  const turns = [59000, 59500, 58900, 59700, 58700, 59900, 59100, 60100, 58500, 59300];
+  const candles = [];
+  let t = 1700000000000;
+  for (let leg = 0; leg < turns.length - 1; leg++) {
+    const A = turns[leg], B = turns[leg + 1];
+    for (let k = 1; k <= 8; k++) {
+      const close = A + (B - A) * (k / 8);
+      const open = A + (B - A) * ((k - 1) / 8);
+      candles.push({ time: t, open, high: Math.max(open, close) + 2, low: Math.min(open, close) - 2, close, volume: 10 });
+      t += 60000;
+    }
+  }
+  const out = CST.rankedLevels(candles, 59300);
+  const R = out.filter(l => l.role === 'R'), S = out.filter(l => l.role === 'S');
+  assert.strictEqual(R.length, 3, 'expected 3 resistances, got ' + R.length + ': ' + JSON.stringify(out));
+  assert.strictEqual(S.length, 3, 'expected 3 supports, got ' + S.length + ': ' + JSON.stringify(out));
+  assert.deepStrictEqual(R.map(l => l.rank), [1, 2, 3]);
+  assert.deepStrictEqual(S.map(l => l.rank), [1, 2, 3]);
+  assert.ok(R[0].price < R[1].price && R[1].price < R[2].price, 'resistances nearest-first (ascending)');
+  assert.ok(S[0].price > S[1].price && S[1].price > S[2].price, 'supports nearest-first (descending)');
+  assert.ok(Math.abs(R[0].price - 59502) <= 3 && Math.abs(S[0].price - 59098) <= 3, 'nearest levels are the closest turning points: R1=' + R[0].price + ' S1=' + S[0].price);
+});
+check('rankedLevels: degenerate inputs return no levels', () => {
+  assert.deepStrictEqual(CST.rankedLevels([], 59000), []);
+  assert.deepStrictEqual(CST.rankedLevels(null, 59000), []);
+  const short = Array.from({ length: 6 }, (_, i) => ({ time: i * 60000, open: 59000 + i, high: 59002 + i, low: 58998 + i, close: 59001 + i, volume: 1 }));
+  assert.deepStrictEqual(CST.rankedLevels(short, null), []);
+  assert.deepStrictEqual(CST.rankedLevels(short, 59003), []); // too short for any 3/3 pivot -> nothing to rank
+});
+
+// ---------- fix pass: strike gating for every distance path ----------
+check('validStrike: only finite positive numbers qualify', () => {
+  assert.strictEqual(CST.validStrike(59244), true);
+  assert.strictEqual(CST.validStrike(0), false);
+  assert.strictEqual(CST.validStrike(-100), false);
+  assert.strictEqual(CST.validStrike(NaN), false);
+  assert.strictEqual(CST.validStrike(null), false);
+  assert.strictEqual(CST.validStrike(undefined), false);
+  assert.strictEqual(CST.validStrike(Infinity), false);
+});
+check('chainlinkDistance gating: zero / negative / NaN / missing strike -> null, never price-sized', () => {
+  // Regression for the live defect: with strike 0 the old guard returned
+  // delta = ref.price - 0 = the price itself (~+$59,244 rendered).
+  assert.strictEqual(CST.chainlinkDistance(freshRef, 0, FNOW), null);
+  assert.strictEqual(CST.chainlinkDistance(freshRef, -5, FNOW), null);
+  assert.strictEqual(CST.chainlinkDistance(freshRef, NaN, FNOW), null);
+  assert.strictEqual(CST.chainlinkDistance(freshRef, undefined, FNOW), null);
+  // The live numbers: Chainlink 59,307 vs strike 59,244 -> +63 exactly.
+  const ref = { price: 59307, timestamp: FNOW - 1000, received: FNOW - 1000, open: true };
+  const d = CST.chainlinkDistance(ref, 59244, FNOW);
+  assert.deepStrictEqual([Math.round(d.delta), d.side], [63, 'above']);
+});
+check('strike gating is shared: discrepancy, expiry outcome and candidate status reject invalid strikes', () => {
+  assert.strictEqual(CST.feedDiscrepancy(90100, 89900, 0), null);
+  assert.strictEqual(CST.feedDiscrepancy(90100, 89900, NaN), null);
+  assert.strictEqual(CST.expirationOutcome(90100, 0), null);
+  assert.strictEqual(CST.expirationOutcome(90100, NaN), null);
+  const r = CST.candidateStatus({ strike: 0, lastPrice: 105, signal: null, openPosition: null });
+  assert.strictEqual(r.status, 'WAIT');
+  assert.ok(/No price to beat/.test(r.reason), r.reason);
+});
+
+// ---------- fix pass: popup time-remaining refresh ----------
+check('popupTimerText: clock format ticks down once per second and clamps at zero', () => {
+  const end = 1700000000000 + 900000; // 15m window end
+  assert.strictEqual(CST.popupTimerText(end, end - 659000, 'clock'), '10:59');
+  assert.strictEqual(CST.popupTimerText(end, end - 658000, 'clock'), '10:58'); // +1s -> one second less (the live defect: this never changed)
+  assert.strictEqual(CST.popupTimerText(end, end - 1000, 'clock'), '00:01');
+  assert.strictEqual(CST.popupTimerText(end, end, 'clock'), '00:00');
+  assert.strictEqual(CST.popupTimerText(end, end + 30000, 'clock'), '00:00'); // past the end clamps, never negative
+  assert.strictEqual(CST.popupTimerText(end, end - 659000), '10:59'); // default format is clock
+});
+check('popupTimerText: seconds format for the expiry warning', () => {
+  const end = 1700000000000 + 900000;
+  assert.strictEqual(CST.popupTimerText(end, end - 45000, 'sec'), '45s');
+  assert.strictEqual(CST.popupTimerText(end, end - 44000, 'sec'), '44s');
+  assert.strictEqual(CST.popupTimerText(end, end + 5000, 'sec'), '0s');
+});
+
+// ---------- TASK-0062: venue reference headline + status suppression ----------
+check('venueHeadline: Polymarket mode shows the fresh Chainlink price, Coinbase stays separate', () => {
+  const h = CST.venueHeadline({ venue: 'poly', ref: freshRef, cbPrice: 90050, now: FNOW });
+  assert.strictEqual(h.price, 90100);
+  assert.ok(/Chainlink/.test(h.label), h.label);
+  const stale = CST.venueHeadline({ venue: 'poly', ref: { ...freshRef, timestamp: FNOW - 20000 }, cbPrice: 90050, now: FNOW });
+  assert.strictEqual(stale.price, null); // never falls back to Coinbase in Polymarket mode
+  assert.ok(/stale/.test(stale.unavailableText), stale.unavailableText);
+  const cb = CST.venueHeadline({ venue: 'cb', ref: freshRef, cbPrice: 90050, now: FNOW });
+  assert.strictEqual(cb.price, 90050);
+  assert.ok(/Coinbase/.test(cb.label), cb.label);
+  const k = CST.venueHeadline({ venue: 'kalshi', ref: freshRef, cbPrice: 90050, now: FNOW });
+  assert.strictEqual(k.price, null);
+  assert.ok(/unavailable/i.test(k.label), k.label);
+});
+check('venueGate: Kalshi suppresses, stale Polymarket suppresses, fresh+agreeing allows, discrepancy suppresses', () => {
+  assert.ok(/unavailable/.test(CST.venueGate({ venue: 'kalshi', ref: freshRef, cbPrice: 90100, strike: 90000, now: FNOW }) || ''));
+  assert.ok(/stale/.test(CST.venueGate({ venue: 'poly', ref: { ...freshRef, timestamp: FNOW - 20000 }, cbPrice: 90100, strike: 90000, now: FNOW }) || ''));
+  assert.strictEqual(CST.venueGate({ venue: 'poly', ref: freshRef, cbPrice: 90100, strike: 90000, now: FNOW }), null); // both above strike: agree
+  assert.ok(/disagree/.test(CST.venueGate({ venue: 'poly', ref: freshRef, cbPrice: 89900, strike: 90000, now: FNOW }) || '')); // CB below, Chainlink above
+  assert.strictEqual(CST.venueGate({ venue: 'cb', ref: freshRef, cbPrice: 90100, strike: 90000, now: FNOW }), null);
+  assert.strictEqual(CST.venueGate({ venue: 'poly', ref: freshRef, cbPrice: 90100, strike: 0, now: FNOW }), null); // no strike: candidateStatus owns it
+});
+check('kalshiMarketView: live 2026-11-29 payload shape (dollar strings, dollar floor strike)', () => {
+  const live = {
+    ticker: 'KXBTC15M-26NOV282230-30', floor_strike: 59368.32,
+    yes_bid_dollars: '0.1600', yes_ask_dollars: '0.1700', no_bid_dollars: '0.8300',
+    expected_expiration_time: '2026-11-29T03:35:00Z',
+  };
+  const v = CST.kalshiMarketView(live);
+  assert.strictEqual(v.ticker, 'KXBTC15M-26NOV282230-30');
+  assert.deepStrictEqual([v.yesBidC, v.yesAskC, v.noBidC], [16, 17, 83]);
+  assert.strictEqual(v.strikeDollars, 59368.32); // dollars, NOT /100 (old code would show $593.68)
+  assert.strictEqual(v.expiryMs, Date.parse('2026-11-29T03:35:00Z'));
+  // Legacy cents shape still accepted
+  const legacy = { ticker: 'KXBTC15M-26NOV282200-00', floor_strike: 5936832, yes_bid: 16, yes_ask: 17, no_bid: 83, expiration_time: '2026-11-29T03:30:00Z' };
+  const v2 = CST.kalshiMarketView(legacy);
+  assert.deepStrictEqual([v2.yesBidC, v2.yesAskC, v2.noBidC], [16, 17, 83]);
+  assert.strictEqual(v2.strikeDollars, 59368.32);
+  assert.strictEqual(v2.expiryMs, Date.parse('2026-11-29T03:30:00Z'));
+  assert.strictEqual(CST.kalshiMarketView(null), null);
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

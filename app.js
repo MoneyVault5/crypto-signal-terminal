@@ -86,11 +86,14 @@
     }
     return { highs, lows };
   }
-  // Cluster pivot prices into S/R levels (tolerance = 0.15% of price)
-  function clusterLevels(candles) {
+  // Cluster pivot prices into S/R levels. Default tolerance = 0.15% of price
+  // (the engine's zone width — signals, targets and backtests rely on it, so
+  // the default is unchanged). Callers needing finer display granularity
+  // (rankedLevels, below) may pass a smaller tolPct.
+  function clusterLevels(candles, tolPct = 0.0015) {
     const { highs, lows } = findPivots(candles);
     const price = candles.length ? candles[candles.length - 1].close : 0;
-    const tol = price * 0.0015;
+    const tol = price * (tolPct > 0 ? tolPct : 0.0015);
     function cluster(points, kind) {
       const levels = [];
       for (const p of points) {
@@ -304,7 +307,7 @@
   // candidate label, not a prediction.
   // input: { strike, lastPrice, signal, openPosition:{side, stop} | null }
   function candidateStatus(input) {
-    const strike = input.strike != null ? input.strike : null;
+    const strike = validStrike(input.strike) ? input.strike : null;
     const price = input.lastPrice != null ? input.lastPrice : null;
     const sig = input.signal || null;
     const pos = input.openPosition || null;
@@ -339,13 +342,15 @@
   // level changes nothing. Strength tiers match clusterLevels (>=5 touches
   // major, 3-4 significant, 1-2 minor) and map to line widths 3/2/1 px.
   function levelTier(touches) { return touches >= 5 ? 'major' : touches >= 3 ? 'significant' : 'minor'; }
-  function selectLevels(levels, lastClosedClose) {
+  function selectLevels(levels, lastClosedClose, tolPct = 0.0015) {
     if (!levels || lastClosedClose == null || !isFinite(lastClosedClose)) return [];
     const width = { major: 3, significant: 2, minor: 1 };
     // Merge the resist/support lists (clusterLevels clusters pivot highs and
     // lows separately, so the same price can appear in both) — roles are
-    // re-derived from the closed close below, not from the source list.
-    const tol = lastClosedClose * 0.0015;
+    // re-derived from the closed close below, not from the source list. The
+    // merge tolerance must match the tolerance the levels were clustered
+    // with, or nearby distinct clusters collapse back into one.
+    const tol = lastClosedClose * (tolPct > 0 ? tolPct : 0.0015);
     const merged = [];
     for (const l of [...(levels.resist || []), ...(levels.support || [])].sort((a, b) => a.price - b.price)) {
       const prev = merged[merged.length - 1];
@@ -360,6 +365,49 @@
     const res = merged.filter(l => l.price > lastClosedClose).sort((a, b) => a.price - b.price).slice(0, 3).map(mk('R'));
     const sup = merged.filter(l => l.price < lastClosedClose).sort((a, b) => b.price - a.price).slice(0, 3).map(mk('S'));
     return [...res, ...sup];
+  }
+
+  // ---------- ranked levels for the main charts (display path) ----------
+  // Why this exists: at the engine's 0.15% tolerance (~$88 at $59k) the whole
+  // multi-hour range of a quiet/normal market is only a few tolerance bands
+  // wide, so clustering the loaded history yields just 1–2 levels per side
+  // and S3/R3 can never appear (the selection cap of 3 was never the
+  // constraint — the clustered input was). The ranked display therefore
+  // clusters the FULL loaded history at a finer tolerance (0.05% ≈ $30) and
+  // merges at the same tolerance. If a side still comes up short, it is
+  // backfilled from the nearest raw swing pivots not already represented
+  // (touches 1, minor) — e.g. pivots the running-mean clustering absorbed
+  // into a cluster whose final price drifted away from them. Net effect: up
+  // to 3 levels per side, nearest first, whenever the loaded history
+  // actually contains three distinct swing prices on that side of the last
+  // closed close. Engine/target paths keep using clusterLevels +
+  // selectLevels at the default tolerance, unchanged.
+  const RANKED_TOL_PCT = 0.0005;
+  function rankedLevels(candles, lastClosedClose) {
+    if (!candles || !candles.length || lastClosedClose == null || !isFinite(lastClosedClose)) return [];
+    const ranked = selectLevels(clusterLevels(candles, RANKED_TOL_PCT), lastClosedClose, RANKED_TOL_PCT);
+    const byRole = { R: ranked.filter(l => l.role === 'R'), S: ranked.filter(l => l.role === 'S') };
+    if (byRole.R.length >= 3 && byRole.S.length >= 3) return ranked;
+    const { highs, lows } = findPivots(candles);
+    const tol = lastClosedClose * RANKED_TOL_PCT;
+    const taken = (p) => ranked.some(l => Math.abs(l.price - p) <= tol);
+    const fill = (points, role) => {
+      const out = [];
+      const prices = points.map(p => p.price)
+        .filter(p => role === 'R' ? p > lastClosedClose : p < lastClosedClose)
+        .sort((a, b) => role === 'R' ? a - b : b - a);
+      for (const p of prices) {
+        if (byRole[role].length + out.length >= 3) break;
+        if (taken(p) || out.some(l => Math.abs(l.price - p) <= tol)) continue;
+        out.push({ role, rank: 0, price: p, touches: 1, tier: 'minor', width: 1 });
+      }
+      return out;
+    };
+    const side = (role, extra) => [...byRole[role], ...extra]
+      .sort((a, b) => role === 'R' ? a.price - b.price : b.price - a.price)
+      .slice(0, 3)
+      .map((l, i) => ({ ...l, rank: i + 1 }));
+    return [...side('R', fill(highs, 'R')), ...side('S', fill(lows, 'S'))];
   }
 
   // ---------- contract windows, entry decisions, targets, outcomes ----------
@@ -528,8 +576,24 @@
   // result: the app has no official settlement feed (see OUTCOME_BASIS /
   // SETTLEMENT_STATUS below — every expiration outcome is UNVERIFIED).
   function expirationOutcome(finalPrice, strike) {
-    if (finalPrice == null || strike == null) return null;
+    if (finalPrice == null || !validStrike(strike)) return null;
     return finalPrice > strike ? 'above' : 'below';
+  }
+
+  // A strike is usable only as a finite POSITIVE number. Anything else
+  // (null, undefined, NaN, 0, negative) means "no price to beat set":
+  // every distance/outcome helper must then produce its hint/not-shown
+  // state, never a number. A zero strike slipping through would otherwise
+  // yield distance = price − 0 = the price itself (observed live: the
+  // Chainlink distance rendered ≈ +$59,244 on first load).
+  function validStrike(strike) { return strike != null && isFinite(strike) && strike > 0; }
+  // Text for a popup's live time-remaining span (pure — the 1s watchdog's
+  // popup refresh is built on it). 'clock' -> "MM:SS", 'sec' -> "Ns";
+  // both clamp at zero once the window has ended.
+  function popupTimerText(windowEnd, now, format) {
+    const remainSec = Math.max(0, Math.floor(((windowEnd || 0) - (now || 0)) / 1000));
+    if (format === 'sec') return remainSec + 's';
+    return String(Math.floor(remainSec / 60)).padStart(2, '0') + ':' + String(remainSec % 60).padStart(2, '0');
   }
 
   // ---------- feed separation: Coinbase (TA) vs Chainlink reference (display) ----------
@@ -549,18 +613,80 @@
   // reference ONLY, and only while that reference is fresh. Null otherwise
   // (the UI then shows a "stale — distance not shown" note, never a number).
   function chainlinkDistance(ref, strike, now) {
-    if (strike == null || !chainlinkFresh(ref, now)) return null;
+    if (!validStrike(strike) || !chainlinkFresh(ref, now)) return null;
     const delta = ref.price - strike;
     return { delta, side: delta > 0 ? 'above' : delta < 0 ? 'below' : 'at' };
   }
   // Feed discrepancy: Coinbase and the (fresh) Chainlink reference on
   // opposite sides of the price to beat. Exactly-at-strike counts as no side.
   function feedDiscrepancy(cbPrice, clPrice, strike) {
-    if (cbPrice == null || clPrice == null || strike == null) return null;
+    if (cbPrice == null || clPrice == null || !validStrike(strike)) return null;
     const cbSide = cbPrice > strike ? 'above' : cbPrice < strike ? 'below' : null;
     const clSide = clPrice > strike ? 'above' : clPrice < strike ? 'below' : null;
     if (!cbSide || !clSide || cbSide === clSide) return null;
     return { cbSide, clSide };
+  }
+  // ---------- venue reference (TASK-0062): the main view follows the venue ----------
+  // The venue selector (Polymarket default / Coinbase / Kalshi) decides which
+  // price is the headline and the distance basis. Candles and the signal
+  // engine always stay Coinbase — they are labelled as such and never
+  // silently swapped. Kalshi BRTI has no public unauthenticated feed
+  // (verified 2026-11-29: Kalshi's public API publishes market prices and
+  // the floor strike, not the BRTI index value), so Kalshi mode is
+  // honestly "unavailable" with no silent fallback to another feed.
+  function venueHeadline(input) {
+    const venue = input.venue, ref = input.ref, cbPrice = input.cbPrice, now = input.now;
+    if (venue === 'poly') {
+      if (chainlinkFresh(ref, now)) return { price: ref.price, label: 'Polymarket Chainlink reference', unavailableText: '' };
+      return { price: null, label: 'Polymarket Chainlink reference', unavailableText: 'Chainlink reference stale — distance not shown' };
+    }
+    if (venue === 'kalshi') return { price: null, label: 'Kalshi BRTI (unavailable)', unavailableText: 'Kalshi BRTI unavailable — no public BRTI feed' };
+    return { price: cbPrice, label: 'Coinbase spot', unavailableText: 'Coinbase price unavailable' };
+  }
+  // Suppression gate for the venue-dependent candidate status. Returns null
+  // when a directional call may be shown, otherwise the WAIT reason to show.
+  // EXIT (an open paper position whose thesis broke) is never suppressed —
+  // it is protective, not a new call. A missing/invalid strike is not a
+  // gate case: candidateStatus already answers that with its own WAIT.
+  function venueGate(input) {
+    const venue = input.venue, ref = input.ref, cbPrice = input.cbPrice, strike = input.strike, now = input.now;
+    if (!validStrike(strike)) return null;
+    if (venue === 'kalshi') return 'Kalshi BRTI is unavailable — no live venue reference, so no UP/DOWN call is shown.';
+    if (venue === 'poly') {
+      if (!chainlinkFresh(ref, now)) return 'Polymarket Chainlink reference is stale or unavailable — venue-dependent status suppressed until the feed is fresh.';
+      const disc = feedDiscrepancy(cbPrice, ref.price, strike);
+      if (disc) return 'Coinbase and the Chainlink reference disagree on the price to beat — status suppressed until the feeds agree.';
+      return null;
+    }
+    return null;
+  }
+  // Kalshi market payload -> display values. The live API (verified
+  // 2026-11-29) returns dollar strings (yes_bid_dollars "0.1600") and the
+  // floor strike in dollars (59368.32); older payloads used integer cents
+  // (yes_bid 16) and a cents floor strike. Both shapes are accepted; a
+  // floor strike is read as dollars unless it is an integer above 1,000,000
+  // (legacy cents — a dollars value can never be that large at BTC scale).
+  // Expiry comes from expected_expiration_time, falling back to the older
+  // expiration_time / close_time fields.
+  function kalshiMarketView(m) {
+    if (!m) return null;
+    const toCents = (v) => (v == null || v === '' || !isFinite(Number(v))) ? null : Math.round(Number(v) * 100);
+    const asCents = (v) => (v == null || v === '' || !isFinite(Number(v))) ? null : Math.round(Number(v));
+    let strikeDollars = null;
+    if (m.floor_strike != null && isFinite(Number(m.floor_strike))) {
+      const fs = Number(m.floor_strike);
+      strikeDollars = (Number.isInteger(fs) && fs > 1000000) ? fs / 100 : fs;
+    }
+    const expRaw = m.expected_expiration_time || m.expiration_time || m.close_time || null;
+    const expiryMs = expRaw ? Date.parse(expRaw) : NaN;
+    return {
+      ticker: m.ticker || null,
+      yesBidC: m.yes_bid_dollars != null ? toCents(m.yes_bid_dollars) : asCents(m.yes_bid),
+      noBidC: m.no_bid_dollars != null ? toCents(m.no_bid_dollars) : asCents(m.no_bid),
+      yesAskC: m.yes_ask_dollars != null ? toCents(m.yes_ask_dollars) : asCents(m.yes_ask),
+      strikeDollars,
+      expiryMs: isFinite(expiryMs) ? expiryMs : null,
+    };
   }
   // The ONLY wording under which an expiration outcome may be presented:
   // projected, Coinbase-based, unverified — never a venue win/loss.
@@ -589,8 +715,8 @@
   }
 
   // Expose pure functions for Node-based unit tests
-  if (typeof window !== 'undefined') window.CST = { sma, ema, rsi, atr, findPivots, clusterLevels, detectDivergence, vwap, computeSignal, backtest, bucketStart, tfSeconds, candidateStatus, selectLevels, contractWindow, entryCutoffSec, trendDirection, computeTargets, decideEntry, canFireEnter, resolveTpHits, checkInvalidation, expirationOutcome, summarizeLog, chainlinkFresh, chainlinkDistance, feedDiscrepancy, projectedOutcomeText, expiryEventFields, CHAINLINK_FRESH_MS, OUTCOME_BASIS, SETTLEMENT_STATUS };
-  if (typeof module !== 'undefined') module.exports = { sma, ema, rsi, atr, findPivots, clusterLevels, detectDivergence, vwap, computeSignal, backtest, bucketStart, tfSeconds, candidateStatus, selectLevels, contractWindow, entryCutoffSec, trendDirection, computeTargets, decideEntry, canFireEnter, resolveTpHits, checkInvalidation, expirationOutcome, summarizeLog, chainlinkFresh, chainlinkDistance, feedDiscrepancy, projectedOutcomeText, expiryEventFields, CHAINLINK_FRESH_MS, OUTCOME_BASIS, SETTLEMENT_STATUS };
+  if (typeof window !== 'undefined') window.CST = { sma, ema, rsi, atr, findPivots, clusterLevels, detectDivergence, vwap, computeSignal, backtest, bucketStart, tfSeconds, candidateStatus, selectLevels, rankedLevels, RANKED_TOL_PCT, validStrike, popupTimerText, contractWindow, entryCutoffSec, trendDirection, computeTargets, decideEntry, canFireEnter, resolveTpHits, checkInvalidation, expirationOutcome, summarizeLog, chainlinkFresh, chainlinkDistance, feedDiscrepancy, venueHeadline, venueGate, kalshiMarketView, projectedOutcomeText, expiryEventFields, CHAINLINK_FRESH_MS, OUTCOME_BASIS, SETTLEMENT_STATUS };
+  if (typeof module !== 'undefined') module.exports = { sma, ema, rsi, atr, findPivots, clusterLevels, detectDivergence, vwap, computeSignal, backtest, bucketStart, tfSeconds, candidateStatus, selectLevels, rankedLevels, RANKED_TOL_PCT, validStrike, popupTimerText, contractWindow, entryCutoffSec, trendDirection, computeTargets, decideEntry, canFireEnter, resolveTpHits, checkInvalidation, expirationOutcome, summarizeLog, chainlinkFresh, chainlinkDistance, feedDiscrepancy, venueHeadline, venueGate, kalshiMarketView, projectedOutcomeText, expiryEventFields, CHAINLINK_FRESH_MS, OUTCOME_BASIS, SETTLEMENT_STATUS };
 
   // ---------- state ----------
   const state = {
@@ -606,6 +732,7 @@
     cbConnected: false, cbReconnects: 0,
     mode: 'confirmation', sigTf: '15m',
     strike: null, _sigCache: null,
+    venue: 'poly', // price-reference selector: 'poly' (default) | 'cb' | 'kalshi'; main view headline/distance follow it
     contractMin: 15, sigLog: [],
     // Polymarket Chainlink reference (DISPLAY ONLY — never an engine input;
     // see the feed-separation helpers below). Updated by connectPolyReference.
@@ -797,6 +924,7 @@
     $('cdMain').textContent = countdown(now, state.contractMin * 60000);
     // main-view status refresh (distance/status use the live price)
     renderMainStatus();
+    refreshPopupTimers(); // tick the time-remaining text inside visible popups (text-only)
     engineWatchdog(); // expiry warnings, window-rollover outcomes, level proximity
     checkFeedDiscrepancy(); // Coinbase vs Chainlink side-of-strike disagreement (warning only, never suppresses entries)
     // paper-trade live P&L refresh
@@ -845,7 +973,9 @@
   // (major 3px / significant 2px / minor 1px). Each level gets a dark-chip
   // label "S1 $59,134" / "R2 $59,277" in the level's color. Chips are
   // de-overlapped vertically (min 14px separation, clamped to the plot area);
-  // the LINES always sit at the true level price — only chips move.
+  // the LINES always sit at the true level price — only chips move. Label
+  // slots passed via geo.reserved (the STRIKE label) act as fixed blockers
+  // in the de-overlap so chips never sit on top of them.
   function drawRankedLevels(ctx, ranked, geo) {
     const { w, lo, hi, plotH, y } = geo;
     const vis = ranked.filter(l => l.price >= lo && l.price <= hi);
@@ -858,14 +988,20 @@
     }
     ctx.lineWidth = 1;
     ctx.font = 'bold 10px sans-serif';
-    const chips = vis.map(l => ({ cy: y(l.price), text: l.role + l.rank + ' $' + fmt0(l.price), col: l.role === 'S' ? '#ffd600' : '#ff5252' }));
+    const chips = vis.map(l => ({ cy: y(l.price), text: l.role + l.rank + ' $' + fmt0(l.price), col: l.role === 'S' ? '#ffd600' : '#ff5252', fixed: false }));
+    // Reserved slots (geo.reserved: pixel centers of labels drawn separately
+    // at the left edge — currently the STRIKE label) join the de-overlap as
+    // immovable blockers: chips flow around them, they never move and are
+    // never drawn here.
+    for (const cy of (geo.reserved || [])) if (cy != null && isFinite(cy)) chips.push({ cy, fixed: true });
     chips.sort((a, b) => a.cy - b.cy);
     const minSep = 14, topLim = 10, botLim = 8 + plotH - 3;
     let prev = -Infinity;
-    for (const c of chips) { c.cy = Math.max(Math.min(Math.max(c.cy, topLim), botLim), prev + minSep); prev = c.cy; }
+    for (const c of chips) { if (!c.fixed) c.cy = Math.max(Math.min(Math.max(c.cy, topLim), botLim), prev + minSep); prev = c.cy; }
     let nxt = Infinity;
-    for (let i = chips.length - 1; i >= 0; i--) { chips[i].cy = Math.min(chips[i].cy, nxt - minSep); nxt = chips[i].cy; if (chips[i].cy < topLim) chips[i].cy = topLim; }
+    for (let i = chips.length - 1; i >= 0; i--) { const c = chips[i]; if (!c.fixed) { c.cy = Math.min(c.cy, nxt - minSep); if (c.cy < topLim) c.cy = topLim; } nxt = c.cy; }
     for (const c of chips) {
+      if (c.fixed) continue;
       const tw = ctx.measureText(c.text).width;
       ctx.fillStyle = 'rgba(5,8,14,0.85)';
       ctx.fillRect(3, c.cy - 7, tw + 8, 13);
@@ -896,11 +1032,22 @@
     const data = candles.slice(-N);
     let lo = Infinity, hi = -Infinity;
     for (const c of data) { lo = Math.min(lo, c.low); hi = Math.max(hi, c.high); }
-    // Reference lines (strike, active TPs) widen the scale to stay visible —
-    // but only when the user has NOT explicitly zoomed this chart (dataset.bars
-    // set by the zoom controls); a manual zoom is never overridden.
+    // Ranked S/R selection for the main charts — from CLOSED candles over
+    // the FULL loaded history (not just the visible window), via
+    // rankedLevels(). Computed here so the scale below can widen to include
+    // the selected levels; reused by the draw step further down.
+    let ranked = null;
+    if (o.srRanked) {
+      const closedAll = candles.slice(0, -1);
+      ranked = rankedLevels(closedAll, closedAll.length ? closedAll[closedAll.length - 1].close : null);
+    }
+    // Reference lines (strike, active TPs, selected S/R levels) widen the
+    // scale to stay visible — but only when the user has NOT explicitly
+    // zoomed this chart (dataset.bars set by the zoom controls); a manual
+    // zoom is never overridden.
     if (!zoomed) {
       if (o.strikeLine && state.strike) { lo = Math.min(lo, state.strike); hi = Math.max(hi, state.strike); }
+      if (ranked) for (const l of ranked) { lo = Math.min(lo, l.price); hi = Math.max(hi, l.price); }
       if (o.srRanked && state.engine && state.engine.active) {
         const a = state.engine.active;
         lo = Math.min(lo, a.tp1, a.tp2, a.tp3); hi = Math.max(hi, a.tp1, a.tp2, a.tp3);
@@ -919,10 +1066,11 @@
     if (o.srRanked) {
       // Main charts: ranked S1..S3 / R1..R3 from CLOSED candles only — levels
       // clustered on closed candles, roles from the last closed close, so a
-      // role flip happens only on a confirmed (closed) breakout.
-      const closed = candles.slice(0, -1);
-      const lastClosedClose = closed.length ? closed[closed.length - 1].close : null;
-      drawRankedLevels(ctx, selectLevels(clusterLevels(closed), lastClosedClose), { w, lo, hi, plotH, y });
+      // role flip happens only on a confirmed (closed) breakout. The STRIKE
+      // label's slot is passed as reserved so level chips de-overlap around
+      // it instead of crowding the left edge.
+      const reserved = (o.strikeLine && state.strike && state.strike >= lo && state.strike <= hi) ? [y(state.strike) - 3] : [];
+      drawRankedLevels(ctx, ranked || [], { w, lo, hi, plotH, y, reserved });
     } else {
       ctx.setLineDash([4, 4]);
       for (const l of [...lvls.resist.slice(0, o.srCount), ...lvls.support.slice(0, o.srCount)]) {
@@ -1069,23 +1217,43 @@
   }
   function renderMainStatus() {
     const price = state.lastPrice, strike = state.strike;
-    $('distPrice').textContent = price != null ? '$' + fmt(price) : '—';
+    // Headline + distance follow the selected venue (TASK-0062). In
+    // Polymarket mode the headline IS the fresh Chainlink reference and the
+    // distance is measured from it; Coinbase is then only the candles /
+    // engine feed, labelled as such elsewhere. A stale or unavailable venue
+    // reference shows its honest unavailable text — never another feed's
+    // price in its place.
+    const now = nowMs();
+    const head = venueHeadline({ venue: state.venue, ref: state.polyRef, cbPrice: price, now });
+    const labelEl = $('distPriceLabel');
+    if (labelEl) labelEl.textContent = 'BTC-USD now · ' + head.label;
+    $('distPrice').textContent = head.price != null ? '$' + fmt(head.price) : '—';
     const dEl = $('distValue');
-    if (strike == null) {
+    if (!validStrike(strike)) {
       dEl.textContent = 'Enter the price to beat to see distance';
       dEl.className = 'dist-val';
-    } else if (price == null) {
-      dEl.textContent = '—';
+    } else if (head.price == null) {
+      dEl.textContent = head.unavailableText;
       dEl.className = 'dist-val';
     } else {
-      const d = price - strike, pct = d / strike * 100;
+      const d = head.price - strike, pct = d / strike * 100;
       dEl.textContent = (d >= 0 ? '+' : '-') + '$' + fmt(Math.abs(d)) + ' (' + (d >= 0 ? '+' : '-') + Math.abs(pct).toFixed(3) + '%)';
       dEl.className = 'dist-val ' + (d > 0 ? 'pos' : d < 0 ? 'neg' : '');
     }
-    // candidate status: 5m closed-candle engine + strike + open paper position
+    // candidate status: 5m closed-candle engine + strike + open paper position.
+    // The strike comparison uses the venue headline price when one is live
+    // (so the status can never contradict the distance shown above it);
+    // it falls back to Coinbase only while the venue reference is down —
+    // and the venue gate below then suppresses any directional call anyway.
     const sig5 = currentSignal('5m');
     const openPos = state.paper.find(p => p.status === 'open') || null;
-    const res = candidateStatus({ strike, lastPrice: price, signal: sig5, openPosition: openPos ? { side: openPos.side, stop: openPos.stop } : null });
+    let res = candidateStatus({ strike, lastPrice: head.price != null ? head.price : price, signal: sig5, openPosition: openPos ? { side: openPos.side, stop: openPos.stop } : null });
+    // Venue gate (TASK-0062): when the selected venue's reference is stale /
+    // unavailable, or the feeds disagree on the price to beat, no UP/DOWN
+    // call is shown — WAIT with the reason instead. EXIT is never
+    // suppressed: it protects an open paper position.
+    const gate = venueGate({ venue: state.venue, ref: state.polyRef, cbPrice: price, strike, now });
+    if (gate && res.status !== 'EXIT') res = { status: 'WAIT', reason: gate };
     const stEl = $('candStatus');
     stEl.textContent = res.status;
     stEl.className = 'cand-status ' + res.status.toLowerCase();
@@ -1102,7 +1270,7 @@
         ? kind + ' <b style="color:' + (kind === 'Support' ? '#ffd600' : '#ff5252') + '">$' + fmt0(l.price) + '</b> <span class="badge ' + (l.strength === 'major' ? 'major' : l.strength === 'significant' ? 'sig' : 'minor') + '">' + l.strength.toUpperCase() + '</span> · ' + l.touches + ' touches'
         : kind + ' <b>—</b>';
       $('srNear').innerHTML = lvlTxt(R, 'Resistance') + ' &nbsp;·&nbsp; ' + lvlTxt(S, 'Support');
-      $('targetLine').textContent = strike != null
+      $('targetLine').textContent = validStrike(strike)
         ? 'Above strike → target: resistance ' + (R ? '$' + fmt0(R.price) : '—') + ' · Below strike → target: support ' + (S ? '$' + fmt0(S.price) : '—')
         : 'Conditional targets: above the strike → resistance ' + (R ? '$' + fmt0(R.price) : '—') + ' · below the strike → support ' + (S ? '$' + fmt0(S.price) : '—') + ' (enter a strike to activate)';
     } else {
@@ -1134,7 +1302,14 @@
   // Polymarket/Kalshi. Confirmed entries/exits come only from CLOSED candles;
   // the one preliminary element (POTENTIAL REVERSAL) is labelled as such.
   const popupEls = {};
-  function showPopup(id, kind, title, bodyHtml) {
+  // Live time-remaining spans inside visible popups: id -> {span, windowEnd,
+  // format}. The 1s watchdog refreshes ONLY these spans' text (via
+  // refreshPopupTimers) — the popup element is never re-created, no sound
+  // re-fires and no log entry is duplicated. A popup opts in by wrapping
+  // its time text in <span class="popup-timer">…</span> and passing
+  // {windowEnd, format} as showPopup's last argument.
+  const popupTimers = {};
+  function showPopup(id, kind, title, bodyHtml, timer) {
     const box = $('popups');
     if (!box) return;
     let el = popupEls[id];
@@ -1148,10 +1323,25 @@
     el.className = 'popup ' + kind;
     el.querySelector('.popup-title').textContent = title;
     el.querySelector('.popup-body').innerHTML = bodyHtml;
+    delete popupTimers[id];
+    if (timer && timer.windowEnd) {
+      const span = el.querySelector('.popup-timer');
+      if (span) popupTimers[id] = { span, windowEnd: timer.windowEnd, format: timer.format || 'clock' };
+    }
   }
   function dismissPopup(id) {
+    delete popupTimers[id];
     const el = popupEls[id];
     if (el) { el.remove(); delete popupEls[id]; }
+  }
+  function refreshPopupTimers() {
+    const now = nowMs();
+    for (const id of Object.keys(popupTimers)) {
+      const t = popupTimers[id];
+      if (!t.span) { delete popupTimers[id]; continue; }
+      const txt = popupTimerText(t.windowEnd, now, t.format);
+      if (t.span.textContent !== txt) t.span.textContent = txt;
+    }
   }
   function fmtClock(sec) {
     const m = Math.floor(sec / 60), s = Math.floor(sec % 60);
@@ -1190,11 +1380,11 @@
       '<b>' + (dir === 'long' ? 'UP' : 'DOWN') + '</b> · BTC entry price <b>$' + fmt(entry) + '</b><br>' +
       'Price to beat: <b>' + (active.strike != null ? '$' + fmt0(active.strike) : 'not set') + '</b><br>' +
       'Confluence: <b>' + decision.confluence + '</b><br>' +
-      'Time left in contract: <b>' + fmtClock(win.remainSec) + '</b> (' + state.contractMin + 'm window)<br>' +
+      'Time left in contract: <b><span class="popup-timer">' + fmtClock(win.remainSec) + '</span></b> (' + state.contractMin + 'm window)<br>' +
       decision.reasons.map(r => '• ' + r).join('<br>') + '<br>' +
       'TP1 <b>$' + fmt(active.tp1) + '</b> · TP2 <b>$' + fmt(active.tp2) + '</b> · TP3 <b>$' + fmt(active.tp3) + '</b> (BTC price levels, not payouts)<br>' +
       'Invalidation / suggested exit: <b>$' + fmt(active.invalidation) + '</b>' +
-      '<br><span class="fine">Signal only — you place trades manually; this app never trades.</span>');
+      '<br><span class="fine">Signal only — you place trades manually; this app never trades.</span>', { windowEnd: win.end, format: 'clock' });
     beepPattern('enter');
     renderMainCharts(); // TP lines appear on both charts
   }
@@ -1222,7 +1412,7 @@
         eng.waitKey = key;
         showPopup('wait', 'wait', 'WAIT FOR CONFIRMATION',
           '<b>' + (decision.direction === 'long' ? 'UP' : 'DOWN') + ' setup forming.</b><br>' + decision.reasons.map(r => '• ' + r).join('<br>') +
-          '<br><span class="fine">Not an entry — the timeframes are not fully aligned yet. ' + fmtClock(win.remainSec) + ' left in this ' + state.contractMin + 'm window.</span>');
+          '<br><span class="fine">Not an entry — the timeframes are not fully aligned yet. <span class="popup-timer">' + fmtClock(win.remainSec) + '</span> left in this ' + state.contractMin + 'm window.</span>', { windowEnd: win.end, format: 'clock' });
         logSignalEvent({ type: 'WAIT', direction: decision.direction, price: state.lastPrice, strike: state.strike, windowStart: win.start, windowEnd: win.end, note: decision.reasons.join('; ') });
       }
     } else if (eng.waitKey) {
@@ -1297,16 +1487,18 @@
     if (tf === '1m' || tf === '5m') engineEvaluate();
   }
   // ---------- feed discrepancy warning (Coinbase vs Chainlink reference) ----------
-  // Warning ONLY: a discrepancy never suppresses or alters entries. Contract
-  // settlement follows the venue's source, not Coinbase, so the user must see
-  // it when the two feeds sit on opposite sides of the price to beat. Logged
-  // once per contract window (deduped via state.discWindowStart).
+  // A discrepancy never suppresses or alters entries, but it DOES suppress the
+  // venue-dependent candidate status (see venueGate in renderMainStatus):
+  // the banner says so. Contract settlement follows the venue's source, not
+  // Coinbase, so the user must see it when the two feeds sit on opposite
+  // sides of the price to beat. Logged once per contract window (deduped via
+  // state.discWindowStart).
   let discWarnEl = null;
   function checkFeedDiscrepancy() {
     const now = nowMs();
     const win = contractWindow(now, state.contractMin);
     const ref = state.polyRef;
-    const disc = (state.strike != null && chainlinkFresh(ref, now))
+    const disc = (validStrike(state.strike) && chainlinkFresh(ref, now))
       ? feedDiscrepancy(state.lastPrice, ref.price, state.strike) : null;
     if (disc) {
       if (!discWarnEl) {
@@ -1320,12 +1512,12 @@
         }
       }
       if (discWarnEl) {
-        discWarnEl.textContent = '⚠ Feed discrepancy: Coinbase and the Chainlink reference disagree on the price to beat — Coinbase: ' + disc.cbSide + ' · Chainlink: ' + disc.clSide + '. Contract settlement follows the venue\'s source, not Coinbase.';
+        discWarnEl.textContent = '⚠ Feed discrepancy: Coinbase and the Chainlink reference disagree on the price to beat — Coinbase: ' + disc.cbSide + ' · Chainlink: ' + disc.clSide + '. Contract settlement follows the venue\'s source, not Coinbase. The UP/DOWN status is suppressed while the feeds disagree.';
         discWarnEl.classList.remove('hidden');
       }
       if (state.discWindowStart !== win.start) {
         state.discWindowStart = win.start;
-        logSignalEvent({ type: 'DISCREPANCY', price: state.lastPrice, strike: state.strike, windowStart: win.start, windowEnd: win.end, note: 'Feed discrepancy (warning only — entries not suppressed): Coinbase ' + disc.cbSide + ' the price to beat ($' + fmt(state.lastPrice) + ') vs Chainlink reference ' + disc.clSide + ' ($' + fmt(ref.price) + '). Settlement follows the venue source, not Coinbase.' });
+        logSignalEvent({ type: 'DISCREPANCY', price: state.lastPrice, strike: state.strike, windowStart: win.start, windowEnd: win.end, note: 'Feed discrepancy (candidate status suppressed; entries not suppressed): Coinbase ' + disc.cbSide + ' the price to beat ($' + fmt(state.lastPrice) + ') vs Chainlink reference ' + disc.clSide + ' ($' + fmt(ref.price) + '). Settlement follows the venue source, not Coinbase.' });
       }
     } else if (discWarnEl) {
       discWarnEl.classList.add('hidden');
@@ -1364,7 +1556,7 @@
     if (!a.warned.expiry && a.windowEnd === win.end && win.remainSec <= EXPIRY_WARN_SEC) {
       a.warned.expiry = true;
       showPopup('warnExp', 'warn', 'WARNING — EXPIRY APPROACHING',
-        'Only <b>' + win.remainSec + 's</b> left in this contract window for the active ' + (a.direction === 'long' ? 'UP' : 'DOWN') + ' signal.');
+        'Only <b><span class="popup-timer">' + win.remainSec + 's</span></b> left in this contract window for the active ' + (a.direction === 'long' ? 'UP' : 'DOWN') + ' signal.', { windowEnd: a.windowEnd, format: 'sec' });
       logSignalEvent({ type: 'WARNING', direction: a.direction, price: state.lastPrice, strike: a.strike, windowStart: a.windowStart, windowEnd: a.windowEnd, note: 'expiry approaching: ' + win.remainSec + 's remaining (threshold ' + EXPIRY_WARN_SEC + 's)' });
       beepPattern('warn');
     }
@@ -1560,16 +1752,19 @@
       const data = await res.json();
       const mkts = (data.markets || []).slice(0, 3);
       if (!mkts.length) throw new Error('no open KXBTC15M markets returned');
-      body.innerHTML = mkts.map(m => `
-        <div class="row"><span>${m.ticker || '—'}</span><span>Yes ${m.yes_bid != null ? m.yes_bid + '¢' : '—'} / No ${m.no_bid != null ? m.no_bid + '¢' : '—'}</span></div>
-        <div class="row"><span>Strike / floor</span><span>${m.floor_strike != null ? '$' + fmt0(m.floor_strike / 100) : '—'} · expires ${m.expiration_time ? new Date(m.expiration_time).toLocaleString() : '—'}</span></div>
-        <div class="row"><span>Fee-aware break-even (Yes)</span><span>${m.yes_ask != null ? 'win prob &gt; ' + (m.yes_ask + 7) + '% (ask ' + m.yes_ask + '¢ + ~7¢ Kalshi fee)' : '—'}</span></div>`).join('')
-        + `<p class="fine">Source: Kalshi public API (api.elections.kalshi.com) · fetched ${new Date().toLocaleTimeString()}. Settlement on CF Benchmarks BRTI. Prices in cents; payout $1.</p>`;
+      body.innerHTML = mkts.map(m => {
+        const v = kalshiMarketView(m);
+        return `
+        <div class="row"><span>${v.ticker || '—'}</span><span>Yes ${v.yesBidC != null ? v.yesBidC + '¢' : '—'} / No ${v.noBidC != null ? v.noBidC + '¢' : '—'}</span></div>
+        <div class="row"><span>Strike / floor</span><span>${v.strikeDollars != null ? '$' + fmt0(v.strikeDollars) : '—'} · expires ${v.expiryMs ? new Date(v.expiryMs).toLocaleString() : '—'}</span></div>
+        <div class="row"><span>Fee-aware break-even (Yes)</span><span>${v.yesAskC != null ? 'win prob &gt; ' + (v.yesAskC + 7) + '% (ask ' + v.yesAskC + '¢ + ~7¢ Kalshi fee)' : '—'}</span></div>`;
+      }).join('')
+        + `<p class="fine">Source: Kalshi public API (api.elections.kalshi.com) · fetched ${new Date().toLocaleTimeString()}. Settlement on CF Benchmarks BRTI. Prices in cents; payout $1. The BRTI index value itself is not published by Kalshi's public API — the strike above is the market's floor strike, not a live BRTI price.</p>`;
       tag.textContent = 'live';
     } catch (e) {
       tag.textContent = 'browser fetch blocked';
       body.innerHTML = `<p class="fine"><b>Kalshi live data is unavailable from this page.</b> Kalshi's public API does not send CORS headers to browsers (verified: fetch fails / HTTP 403 on some networks), and its WebSocket needs a private API key, which must never live in page JavaScript. <b>Kalshi needs a server-side relay</b> (e.g. a Supabase Edge Function) before live prices can appear here. Until then, use the manual contract panel below with the current KXBTC15M strike/expiry from kalshi.com — those values are labelled PROXY, not live data.</p>
-      <p class="fine">Series: KXBTC15M · market tickers look like KXBTC15M-26NOV051445-45 · fee ≈ $0.07/contract · settlement on CF Benchmarks BRTI.</p>`;
+      <p class="fine">Series: KXBTC15M · market tickers look like KXBTC15M-26NOV282230-30 · fee ≈ $0.07/contract · settlement on CF Benchmarks BRTI.</p>`;
     }
   }
   // Manual contract calculator
@@ -1877,105 +2072,15 @@
     panel.style.cssText = 'padding:8px 0';
     panel.append(venue, headline, venueDistance);
     if (host) host.prepend(panel);
-    venue.onchange = () => show();
+    venue.onchange = () => { state.venue = venue.value; show(); renderMainStatus(); };
     let socket, retry = 1000, ping;
     function show() {
       const t = Date.now(), refNow = state.polyRef;
       const isPoly = venue.value === 'poly';
       const price = isPoly ? (chainlinkFresh(refNow,t) ? refNow.price : null) : venue.value === 'cb' ? state.lastPrice : null;
-      headline.textContent = price == null ? 'Reference unavailable / stale' : '
-      const now = Date.now();
-      const ref = state.polyRef;
-      if (!chainlinkFresh(ref, now)) {
-        row.textContent = 'Polymarket Chainlink reference: unavailable / stale';
-        distRow.textContent = state.strike != null ? 'Chainlink reference stale \u2014 distance not shown' : '';
-        return;
-      }
-      const age = now - ref.timestamp;
-      row.textContent = 'Polymarket Chainlink reference: $' + fmt(ref.price) + ' \u00b7 source age ' + Math.round(age) + ' ms (local clock)';
-      const cd = chainlinkDistance(ref, state.strike, now);
-      distRow.textContent = cd
-        ? 'Chainlink distance to price to beat: ' + (cd.delta >= 0 ? '+' : '-') + '$' + fmt(Math.abs(cd.delta)) + (cd.side === 'at' ? ' (at the price to beat)' : ' (' + cd.side + ')')
-        : '';
-    }
-    function open() {
-      socket = new WebSocket('wss://ws-live-data.polymarket.com');
-      socket.onopen = () => {
-        retry = 1000;
-        state.polyRef.open = true;
-        socket.send(JSON.stringify({ action: 'subscribe', subscriptions: [{ topic: 'crypto_prices_chainlink', type: '*', filters: JSON.stringify({ symbol: 'btc/usd' }) }] }));
-        ping = setInterval(() => { if (socket.readyState === 1) socket.send('PING'); }, 5000);
-      };
-      socket.onmessage = e => {
-        let m; try { m = JSON.parse(e.data); } catch { return; }
-        const p = m.payload;
-        if (m.topic !== 'crypto_prices_chainlink' || !p || String(p.symbol).toLowerCase() !== 'btc/usd') return;
-        const price = Number(p.value), timestamp = Number(p.timestamp);
-        if (!Number.isFinite(price) || price <= 0 || !Number.isFinite(timestamp) || timestamp < 1e12 || (state.polyRef.timestamp && timestamp < state.polyRef.timestamp)) return;
-        state.polyRef = { price, timestamp, received: Date.now(), open: true };
-        show();
-      };
-      socket.onclose = () => { clearInterval(ping); state.polyRef.open = false; show(); setTimeout(open, retry); retry = Math.min(30000, retry * 2); };
-      socket.onerror = () => socket.close();
-    }
-    setInterval(show, 1000); show(); open();
-  }
-
-  connectCoinbase();
-  connectPolyReference();
-  connectLiquidations();
-  fetchPolymarketIntl();
-  fetchPolymarketUS();
-  fetchKalshi();
-})();
- + fmt(price);
-      const delta = price != null && state.strike != null ? price - state.strike : null;
-      venueDistance.textContent = delta == null ? 'Distance unavailable' : (delta >= 0 ? '+' : '-') + '
-      const now = Date.now();
-      const ref = state.polyRef;
-      if (!chainlinkFresh(ref, now)) {
-        row.textContent = 'Polymarket Chainlink reference: unavailable / stale';
-        distRow.textContent = state.strike != null ? 'Chainlink reference stale \u2014 distance not shown' : '';
-        return;
-      }
-      const age = now - ref.timestamp;
-      row.textContent = 'Polymarket Chainlink reference: $' + fmt(ref.price) + ' \u00b7 source age ' + Math.round(age) + ' ms (local clock)';
-      const cd = chainlinkDistance(ref, state.strike, now);
-      distRow.textContent = cd
-        ? 'Chainlink distance to price to beat: ' + (cd.delta >= 0 ? '+' : '-') + '$' + fmt(Math.abs(cd.delta)) + (cd.side === 'at' ? ' (at the price to beat)' : ' (' + cd.side + ')')
-        : '';
-    }
-    function open() {
-      socket = new WebSocket('wss://ws-live-data.polymarket.com');
-      socket.onopen = () => {
-        retry = 1000;
-        state.polyRef.open = true;
-        socket.send(JSON.stringify({ action: 'subscribe', subscriptions: [{ topic: 'crypto_prices_chainlink', type: '*', filters: JSON.stringify({ symbol: 'btc/usd' }) }] }));
-        ping = setInterval(() => { if (socket.readyState === 1) socket.send('PING'); }, 5000);
-      };
-      socket.onmessage = e => {
-        let m; try { m = JSON.parse(e.data); } catch { return; }
-        const p = m.payload;
-        if (m.topic !== 'crypto_prices_chainlink' || !p || String(p.symbol).toLowerCase() !== 'btc/usd') return;
-        const price = Number(p.value), timestamp = Number(p.timestamp);
-        if (!Number.isFinite(price) || price <= 0 || !Number.isFinite(timestamp) || timestamp < 1e12 || (state.polyRef.timestamp && timestamp < state.polyRef.timestamp)) return;
-        state.polyRef = { price, timestamp, received: Date.now(), open: true };
-        show();
-      };
-      socket.onclose = () => { clearInterval(ping); state.polyRef.open = false; show(); setTimeout(open, retry); retry = Math.min(30000, retry * 2); };
-      socket.onerror = () => socket.close();
-    }
-    setInterval(show, 1000); show(); open();
-  }
-
-  connectCoinbase();
-  connectPolyReference();
-  connectLiquidations();
-  fetchPolymarketIntl();
-  fetchPolymarketUS();
-  fetchKalshi();
-})();
- + fmt(Math.abs(delta)) + ' vs strike';
+      headline.textContent = price == null ? 'Reference unavailable / stale' : '$' + fmt(price);
+      const delta = price != null && validStrike(state.strike) ? price - state.strike : null;
+      venueDistance.textContent = delta == null ? 'Distance unavailable' : (delta >= 0 ? '+' : '-') + '$' + fmt(Math.abs(delta)) + ' vs strike';
       venueDistance.className = 'dist-val ' + (delta > 0 ? 'pos' : delta < 0 ? 'neg' : '');
       if (isPoly && price != null) headline.textContent += ' · Chainlink reference';
       if (isPoly && price != null) venueDistance.textContent += ' · source age ' + Math.round(t-refNow.timestamp) + ' ms';
@@ -1984,15 +2089,17 @@
       const ref = state.polyRef;
       if (!chainlinkFresh(ref, now)) {
         row.textContent = 'Polymarket Chainlink reference: unavailable / stale';
-        distRow.textContent = state.strike != null ? 'Chainlink reference stale \u2014 distance not shown' : '';
+        distRow.textContent = validStrike(state.strike) ? 'Chainlink reference stale \u2014 distance not shown' : '';
         return;
       }
       const age = now - ref.timestamp;
       row.textContent = 'Polymarket Chainlink reference: $' + fmt(ref.price) + ' \u00b7 source age ' + Math.round(age) + ' ms (local clock)';
+      // Hard gate: with no valid positive strike there is NO numeric
+      // distance — the line shows the hint state instead (never price − 0).
       const cd = chainlinkDistance(ref, state.strike, now);
       distRow.textContent = cd
         ? 'Chainlink distance to price to beat: ' + (cd.delta >= 0 ? '+' : '-') + '$' + fmt(Math.abs(cd.delta)) + (cd.side === 'at' ? ' (at the price to beat)' : ' (' + cd.side + ')')
-        : '';
+        : (validStrike(state.strike) ? '' : 'Chainlink distance to price to beat: set a price to beat to see it');
     }
     function open() {
       socket = new WebSocket('wss://ws-live-data.polymarket.com');
