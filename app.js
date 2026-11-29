@@ -431,7 +431,7 @@
         arr.push({ time: b, open: price, high: price, low: price, close: price, volume: size });
         if (arr.length > 400) arr.splice(0, arr.length - 400);
         onCandleClosed(tf, arr[arr.length - 2]);
-      } else {
+      } else if (cur.time === b) {
         cur.high = Math.max(cur.high, price);
         cur.low = Math.min(cur.low, price);
         cur.close = price;
@@ -470,6 +470,7 @@
         updatePriceStrip(m);
       } else if (m.type === 'match' && m.product_id === 'BTC-USD') {
         applyTrade(parseFloat(m.price), parseFloat(m.size), m.side, new Date(m.time).getTime());
+        scheduleLiveRender();
       } else if (m.type === 'snapshot' && m.product_id === 'BTC-USD') {
         state.bids = new Map(m.bids.map(b => [parseFloat(b[0]), parseFloat(b[1])]));
         state.asks = new Map(m.asks.map(a => [parseFloat(a[0]), parseFloat(a[1])]));
@@ -530,7 +531,7 @@
       el.textContent = (chg >= 0 ? '+' : '') + chg.toFixed(2) + '% (24h)';
       el.className = 'chg ' + (chg >= 0 ? 'up' : 'down');
     }
-    renderAll();
+    scheduleLiveRender();
   }
   function updateBook() {
     const bids = [...state.bids.entries()].sort((a, b) => b[0] - a[0]).slice(0, 10);
@@ -566,11 +567,11 @@
       ctx.fillText('Waiting for candle data…', 16, 40);
       return;
     }
-    const N = 90;
+    const N = Math.min(candles.length, Number(canvas.dataset.bars) || 90);
     const data = candles.slice(-N);
     let lo = Infinity, hi = -Infinity;
     for (const c of data) { lo = Math.min(lo, c.low); hi = Math.max(hi, c.high); }
-    if (o.strikeLine && state.strike) { lo = Math.min(lo, state.strike); hi = Math.max(hi, state.strike); }
+    if (o.strikeLine && state.strike && !canvas.dataset.bars) { lo = Math.min(lo, state.strike); hi = Math.max(hi, state.strike); }
     const pad = (hi - lo) * 0.08 || 1; lo -= pad; hi += pad;
     const plotH = o.volume ? h - 46 : h - 30, volH = 30;
     const x = (i) => (i + 0.5) * (w / N);
@@ -651,6 +652,35 @@
     }
   }
   function renderChart() { drawChart($('chart'), state.tf, { height: 340, ema: true, volume: true, markers: true }); }
+  let liveFrame = 0;
+  function scheduleLiveRender() {
+    if (liveFrame) return;
+    liveFrame = requestAnimationFrame(() => {
+      liveFrame = 0;
+      renderMain();
+      if (!$('advancedWrap').classList.contains('hidden')) renderChart();
+    });
+  }
+  function initChartZoom() {
+    for (const id of ['chart1m','chart5m']) {
+      const canvas = $(id);
+      const controls = document.createElement('div');
+      controls.style.cssText = 'display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:6px';
+      const label = document.createElement('span');
+      label.textContent = '90 candles';
+      const change = (factor) => {
+        const n = Math.max(10, Math.min(300, Math.round((Number(canvas.dataset.bars)||90)*factor)));
+        canvas.dataset.bars = String(n);
+        label.textContent = n + ' candles';
+        renderMainCharts();
+      };
+      for (const [name, fn] of [['Zoom +',()=>change(.7)],['Zoom −',()=>change(1.4)],['Reset',()=>{delete canvas.dataset.bars;label.textContent='90 candles';renderMainCharts();}]]) {
+        const b = document.createElement('button'); b.type='button'; b.className='btn small'; b.textContent=name; b.addEventListener('click',fn); controls.appendChild(b);
+      }
+      controls.appendChild(label); canvas.before(controls);
+      canvas.addEventListener('wheel', e=>{e.preventDefault();change(e.deltaY<0?.85:1.18);},{passive:false});
+    }
+  }
   function renderMainCharts() {
     const clean = { height: 240, ema: false, volume: false, markers: false };
     drawChart($('chart1m'), '1m', clean);
@@ -1147,6 +1177,7 @@
 
   loadStore();
   initTabs();
+  initChartZoom();
   renderAll();
   bootstrapCandles().then(() => {
     // evaluate signals once on the loaded history (closed candles only)
