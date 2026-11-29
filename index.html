@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Crypto Signal Terminal — BTC</title>
+<meta name="description" content="Mobile-first BTC trading analytics: live Coinbase spot data, rule-based non-repainting signals, Polymarket/Kalshi 15m contract panel, paper trading, backtesting. Paper trading only. No profitability claims.">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-title">CRYPTO SIGNAL TERMINAL</div>
+    <div class="brand-sub">BTC-USD · Spot + 15m binary contracts · <span class="paper-only">PAPER TRADING ONLY</span></div>
+  </div>
+  <div class="feed-status" id="feedStatus">
+    <span class="dot dot-conn" id="cbDot" title="Coinbase WebSocket"></span><span class="feed-label">Coinbase <b id="cbState">connecting…</b></span>
+    <span class="lat" id="latency">latency —</span>
+    <span class="stale hidden" id="staleBadge">STALE FEED</span>
+  </div>
+</header>
+
+<div class="price-strip">
+  <div class="price-block">
+    <div class="lbl">BTC-USD · Coinbase spot</div>
+    <div class="price" id="lastPrice">—</div>
+    <div class="chg" id="priceChg">—</div>
+  </div>
+  <div class="stat"><div class="lbl">24h high</div><div id="high24">—</div></div>
+  <div class="stat"><div class="lbl">24h low</div><div id="low24">—</div></div>
+  <div class="stat"><div class="lbl">24h vol</div><div id="vol24">—</div></div>
+  <div class="stat"><div class="lbl">Spread</div><div id="spread">—</div></div>
+  <div class="stat"><div class="lbl">Book imbalance</div><div id="bookImb">—</div></div>
+</div>
+
+<nav class="tabs" role="tablist">
+  <button class="tab active" data-tab="chart" role="tab">Chart</button>
+  <button class="tab" data-tab="signals" role="tab">Signals <span class="count" id="sigCount">0</span></button>
+  <button class="tab" data-tab="contracts" role="tab">Contracts</button>
+  <button class="tab" data-tab="liq" role="tab">Liquidations</button>
+  <button class="tab" data-tab="backtest" role="tab">Backtest</button>
+  <button class="tab" data-tab="journal" role="tab">Journal</button>
+</nav>
+
+<main>
+  <!-- CHART -->
+  <section id="tab-chart" class="panel active">
+    <div class="tf-row">
+      <div class="tf-group" role="group" aria-label="Timeframe">
+        <button class="tf" data-tf="1m">1m</button>
+        <button class="tf" data-tf="5m">5m</button>
+        <button class="tf active" data-tf="15m">15m</button>
+      </div>
+      <div class="countdowns">
+        <span>5m close <b id="cd5m">--:--</b></span>
+        <span>15m close <b id="cd15m">--:--</b></span>
+      </div>
+      <label class="alert-toggle"><input type="checkbox" id="alertsToggle"> Audible alerts</label>
+    </div>
+    <div class="chart-wrap">
+      <canvas id="chart" height="340"></canvas>
+      <div class="chart-overlay" id="chartOverlay">Loading candles…</div>
+    </div>
+    <div class="legend">
+      <span><i class="sw up"></i> Bullish candle</span>
+      <span><i class="sw down"></i> Bearish candle</span>
+      <span><i class="sw ema"></i> EMA 9 / 21</span>
+      <span><i class="sw sr"></i> S/R level</span>
+      <span><i class="sw sig"></i> Signal marker (closed candle only)</span>
+    </div>
+    <div class="indicators" id="indicatorStrip">Indicators loading…</div>
+    <div class="sr-block">
+      <h3>Support / Resistance ladders <span class="tag">15m pivots · heuristic</span></h3>
+      <div class="sr-cols">
+        <div><h4>Resistance (above price)</h4><ul id="srResist"></ul></div>
+        <div><h4>Support (below price)</h4><ul id="srSupport"></ul></div>
+      </div>
+      <p class="fine">Levels are clustered swing pivots from 15m candles. Minor = 1–2 touches, Significant = 3–4, Major = 5+ or a strong rejection. A level is only “broken” on a <b>closed</b> candle beyond it plus a hold on the next candle. Targets shown are break-and-hold and rejection/bounce targets — model outputs, not predictions.</p>
+    </div>
+    <div class="proj-block">
+      <h3>Projected range / close <span class="tag warn">MODEL ESTIMATE — NOT A PREDICTION</span></h3>
+      <div id="projection">—</div>
+      <p class="fine">Projection = last close ± 1× ATR(14) on the selected timeframe, and the 15m close estimate is the same ATR band. This is a volatility model, not a forecast of where price will go.</p>
+    </div>
+    <div class="ob-block">
+      <h3>Order book — Coinbase BTC-USD <span class="tag">level2_batch · top 10</span></h3>
+      <div class="ob-cols">
+        <div><h4>Bids</h4><ul id="obBids" class="ob"></ul></div>
+        <div><h4>Asks</h4><ul id="obAsks" class="ob"></ul></div>
+      </div>
+      <p class="fine" id="obNote">Order book is a live snapshot from the Coinbase WebSocket. Imbalance = (bid qty − ask qty) / (bid qty + ask qty) over the top 20 levels.</p>
+    </div>
+    <p class="fine provenance" id="chartProv">Source: Coinbase Exchange (api.exchange.coinbase.com REST candles + wss://ws-feed.exchange.coinbase.com). Timestamps in your local time. No data is fabricated; if a feed drops, the stale-feed badge appears and candles stop updating.</p>
+  </section>
+
+  <!-- SIGNALS -->
+  <section id="tab-signals" class="panel">
+    <div class="mode-row">
+      <label>Mode
+        <select id="modeSelect">
+          <option value="confirmation" selected>Confirmation (recommended)</option>
+          <option value="aggressive">Aggressive</option>
+          <option value="reversal">Reversal</option>
+        </select>
+      </label>
+      <label>Timeframe
+        <select id="sigTfSelect">
+          <option value="1m">1m</option>
+          <option value="5m">5m</option>
+          <option value="15m" selected>15m</option>
+        </select>
+      </label>
+    </div>
+    <div id="noTrade" class="notrade">NO-TRADE STATE — no closed-candle signal currently meets the rules for the selected mode/timeframe. Waiting is a valid outcome.</div>
+    <div id="signalList"></div>
+    <h3>How signals are built <span class="tag">non-repainting</span></h3>
+    <ul class="fine-list">
+      <li>Signals are computed <b>only on closed candles</b>. A live candle can never create or change a signal — nothing repaints.</li>
+      <li>Confluences: trend (EMA 9/21), RSI(14) + RSI divergence at pivots, BOS / CHoCH (swing breaks), VWAP position, ATR(14) for stops/targets, volume vs 20-candle average, order-book imbalance, aggressor volume delta (buy vs sell volume in the last 100 Coinbase matches).</li>
+      <li><b>Confirmation</b> needs trend + 2 confluences. <b>Aggressive</b> needs trend + 1 confluence. <b>Reversal</b> needs RSI divergence + a rejection at a support/resistance level.</li>
+      <li><b>Signal strength is a heuristic score (0–100), not a calibrated probability.</b> It is not a win rate and must never be read as one.</li>
+      <li>Every signal carries an invalidation price. If price closes beyond it, the idea is dead — exit, don't hope.</li>
+    </ul>
+  </section>
+
+  <!-- CONTRACTS -->
+  <section id="tab-contracts" class="panel">
+    <h3>15-minute BTC Up/Down contracts</h3>
+    <p class="fine">Settlement oracles (per the venues' own market pages): Polymarket international 15m BTC resolves on the <b>Chainlink BTC-USD TWAP vs the price at the start of the 15-min range</b>; Kalshi KXBTC15M settles on <b>CF Benchmarks BRTI</b>; Polymarket US per the market's own resolution source. “Price to beat” = the reference price at contract start. Contract prices are binary: payout $1 per contract if your side wins.</p>
+    <div class="venue" id="polyIntl">
+      <h4>Polymarket (international) <span class="tag" id="polyIntlTag">checking…</span></h4>
+      <div class="contract-body" id="polyIntlBody">Loading…</div>
+    </div>
+    <div class="venue" id="polyUS">
+      <h4>Polymarket US <span class="tag" id="polyUSTag">checking…</span></h4>
+      <div class="contract-body" id="polyUSBody">Loading…</div>
+    </div>
+    <div class="venue" id="kalshiVenue">
+      <h4>Kalshi — BTC 15m (KXBTC15M) <span class="tag warn" id="kalshiTag">browser fetch blocked</span></h4>
+      <div class="contract-body" id="kalshiBody"></div>
+    </div>
+    <div class="venue manual">
+      <h4>Manual contract (any venue) <span class="tag warn">PROXY — manual inputs, not live data</span></h4>
+      <p class="fine">Use this when a venue's live feed is unavailable. Values you type are <b>your</b> inputs, not market data. The break-even math is fee-aware where the venue publishes fees.</p>
+      <label>Venue
+        <select id="manVenue">
+          <option value="kalshi">Kalshi</option>
+          <option value="polymarket">Polymarket</option>
+          <option value="polymarket-us">Polymarket US</option>
+        </select>
+      </label>
+      <label>Strike / price to beat (USD) <input type="number" id="manStrike" step="0.01" placeholder="e.g. 90250"></label>
+      <label>Expiry (local time) <input type="datetime-local" id="manExpiry"></label>
+      <label>Up price (¢) <input type="number" id="manUp" min="1" max="99" step="1" placeholder="e.g. 52"></label>
+      <label>Down price (¢) <input type="number" id="manDown" min="1" max="99" step="1" placeholder="e.g. 48"></label>
+      <label>Fee per contract (¢) <input type="number" id="manFee" min="0" step="0.1" value="7"></label>
+      <button id="manCalc" class="btn">Calculate break-even</button>
+      <div id="manResult" class="fine"></div>
+      <p class="fine">Kalshi charges about $0.07 per contract in fees; Polymarket charges no trading fee on the CLOB for most markets (check the market's own fee schedule). Break-even for a binary paying $1: you profit only if the contract's win probability exceeds (price + fee) / $1. A 52¢ contract with a 7¢ fee needs a &gt;59% win probability to break even.</p>
+    </div>
+  </section>
+
+  <!-- LIQUIDATIONS -->
+  <section id="tab-liq" class="panel">
+    <h3>Liquidations — derivatives venues <span class="tag">observed events only</span></h3>
+    <p class="fine">These are <b>observed</b> liquidation events streamed live from the venues below. They are <b>not</b> spot data and <b>not</b> Coinbase data. Binance publishes only a subset of liquidations; side meanings differ by venue — read the labels. If a feed cannot connect from your network (Binance geo-restricts some US connections), the panel says so instead of showing numbers.</p>
+    <div class="liq-status">
+      <div>Binance USD-M (BTCUSDT) <b id="binStatus">connecting…</b></div>
+      <div>Bybit linear (BTCUSDT) <b id="bybStatus">connecting…</b></div>
+    </div>
+    <div class="liq-summary" id="liqSummary">Waiting for events…</div>
+    <h4>Recent observed liquidations</h4>
+    <ul id="liqList" class="liq-list"></ul>
+    <h4>Estimated liquidation zones <span class="tag warn">ESTIMATED — NOT OBSERVED DATA</span></h4>
+    <p class="fine">No public feed publishes the full liquidation map. The zones below are <b>estimates</b> derived from recent volatility (ATR bands around current price) and are labelled as estimates. They are not exchange data and must not be treated as real liquidation levels.</p>
+    <ul id="liqZones" class="liq-list"></ul>
+  </section>
+
+  <!-- BACKTEST -->
+  <section id="tab-backtest" class="panel">
+    <h3>Backtest — rule-based signals on historical candles</h3>
+    <p class="fine">Chronological, out-of-sample evaluation with <b>no lookahead</b>: signals use closed candles only; entries execute at the <b>next</b> candle's open (1-candle latency). Costs: 0.10% fee per side + 0.05% slippage per side. Fixed $100 risk per trade (1R = ATR-based stop distance). Parameters are fixed before the evaluation window — nothing is tuned on the results. <b>Fee note:</b> 0.10%/side is optimistic vs standard Coinbase retail taker fees (up to 0.60%); real trading costs may be higher and results worse.</p>
+    <div class="bt-controls">
+      <label>Timeframe
+        <select id="btTf"><option value="5m">5m</option><option value="15m" selected>15m</option></select>
+      </label>
+      <label>Mode
+        <select id="btMode"><option value="confirmation" selected>Confirmation</option><option value="aggressive">Aggressive</option><option value="reversal">Reversal</option></select>
+      </label>
+      <button id="btRun" class="btn">Run backtest</button>
+    </div>
+    <div id="btResults"><p class="fine">Load candles first (the chart bootstrap loads them automatically), then press Run backtest.</p></div>
+    <h4>Binary-contract payout model <span class="tag warn">ILLUSTRATIVE MODEL — NOT REAL CONTRACT PRICES</span></h4>
+    <p class="fine">Historical Polymarket/Kalshi contract prices are not available from a free public feed, so binary outcomes below are <b>modeled</b>: each 15m signal is scored against whether spot closed above/below the strike at expiry, with an assumed 50¢ entry. This is an illustration of the payout shape, not a record of real contract trades.</p>
+    <div id="btBinary"><p class="fine">Runs with the backtest above.</p></div>
+    <p class="fine"><b>No profitability is claimed.</b> Past backtested results do not predict future returns. A positive backtest can still lose money live; a negative one is a reason not to trade the rule.</p>
+  </section>
+
+  <!-- JOURNAL -->
+  <section id="tab-journal" class="panel">
+    <h3>Signal journal <span class="tag">saved on this device (localStorage)</span></h3>
+    <p class="fine">Signals are journaled automatically when they fire. Mark the outcome yourself — the journal never auto-grades a signal as a win. Paper trades are separate from signals: log one only when you would actually have taken the trade.</p>
+    <div class="paper">
+      <h4>Paper trading <span class="tag">PAPER ONLY — no real orders</span></h4>
+      <div class="paper-form">
+        <label>Side <select id="ptSide"><option value="long">Long</option><option value="short">Short</option></select></label>
+        <label>Entry price <input type="number" id="ptEntry" step="0.01" placeholder="live price"></label>
+        <label>Size (USD notional) <input type="number" id="ptSize" step="1" value="100"></label>
+        <label>Stop <input type="number" id="ptStop" step="0.01"></label>
+        <label>Target <input type="number" id="ptTarget" step="0.01"></label>
+        <button id="ptAdd" class="btn">Log paper trade</button>
+      </div>
+      <div id="ptOpen"></div>
+      <div id="ptClosed"></div>
+    </div>
+    <h4>Journal entries</h4>
+    <div class="journal-actions"><button id="journalExport" class="btn small">Export JSON</button> <button id="journalClear" class="btn small danger">Clear journal</button></div>
+    <ul id="journalList" class="journal-list"></ul>
+  </section>
+</main>
+
+<footer>
+  <p><b>Paper trading only.</b> This terminal places no real orders, holds no account secrets, and requires no login. All live numbers are labeled with their venue and timestamp. Heuristic signal scores are not probabilities and not win rates. Nothing here is financial advice, and no profitability or guaranteed return is claimed — ever.</p>
+  <p class="fine">Data sources: Coinbase Exchange (spot, public WS/REST) · Polymarket Gamma/CLOB + Polymarket US gateway (public REST) · Kalshi public API (browser-blocked — manual/proxy only) · Binance USD-M + Bybit public liquidation streams (observed events). Settlement: Polymarket intl — Chainlink BTC-USD TWAP; Kalshi — CF Benchmarks BRTI. Built for TASK-0059.</p>
+</footer>
+
+<script src="app.js"></script>
+</body>
+</html>
