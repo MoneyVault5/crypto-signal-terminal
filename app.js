@@ -328,9 +328,269 @@
     return { status: 'WAIT', reason: '5m SHORT signal, but live price is at or above your strike — the Down side is not currently winning.' };
   }
 
+  // ---------- ranked S/R selection with confirmed-breakout role flips ----------
+  // Takes clusterLevels() output and the last CLOSED candle's close, and
+  // returns up to 3 resistances and 3 supports, nearest first, as
+  // {role:'R'|'S', rank, price, touches, tier, width}. Roles are assigned from
+  // the closed close ONLY — never the live tick: a level above that close is
+  // resistance, below it is support. So when a candle CLOSES beyond a level,
+  // the level flips role on the next evaluation (broken resistance becomes
+  // support, broken support becomes resistance); a live wick poke through a
+  // level changes nothing. Strength tiers match clusterLevels (>=5 touches
+  // major, 3-4 significant, 1-2 minor) and map to line widths 3/2/1 px.
+  function levelTier(touches) { return touches >= 5 ? 'major' : touches >= 3 ? 'significant' : 'minor'; }
+  function selectLevels(levels, lastClosedClose) {
+    if (!levels || lastClosedClose == null || !isFinite(lastClosedClose)) return [];
+    const width = { major: 3, significant: 2, minor: 1 };
+    // Merge the resist/support lists (clusterLevels clusters pivot highs and
+    // lows separately, so the same price can appear in both) — roles are
+    // re-derived from the closed close below, not from the source list.
+    const tol = lastClosedClose * 0.0015;
+    const merged = [];
+    for (const l of [...(levels.resist || []), ...(levels.support || [])].sort((a, b) => a.price - b.price)) {
+      const prev = merged[merged.length - 1];
+      if (prev && Math.abs(prev.price - l.price) <= tol) {
+        if ((l.touches || 0) > prev.touches) { prev.price = l.price; prev.touches = l.touches; prev.strength = l.strength || prev.strength; }
+      } else merged.push({ price: l.price, touches: l.touches || 0, strength: l.strength });
+    }
+    const mk = (role) => (l, i) => {
+      const tier = l.strength || levelTier(l.touches);
+      return { role, rank: i + 1, price: l.price, touches: l.touches, tier, width: width[tier] || 1 };
+    };
+    const res = merged.filter(l => l.price > lastClosedClose).sort((a, b) => a.price - b.price).slice(0, 3).map(mk('R'));
+    const sup = merged.filter(l => l.price < lastClosedClose).sort((a, b) => b.price - a.price).slice(0, 3).map(mk('S'));
+    return [...res, ...sup];
+  }
+
+  // ---------- contract windows, entry decisions, targets, outcomes ----------
+  // All pure and unit-tested. The app NEVER places trades: these functions
+  // only describe price events and signal states for a human who trades
+  // manually on Polymarket/Kalshi.
+  const STALE_FEED_MS = 5000;      // ENTER suppressed when the last WS message is older than this
+  const EXPIRY_WARN_SEC = 60;      // "expiring soon" warning threshold
+  function entryCutoffSec(contractMin) { return contractMin === 5 ? 90 : 120; }
+  // Wall-clock contract window: 5m contracts align to :00/:05..., 15m to
+  // :00/:15/:30/:45 (epoch-aligned, same math as the candle buckets).
+  function contractWindow(now, contractMin) {
+    const period = contractMin * 60000;
+    const start = Math.floor(now / period) * period;
+    const end = start + period;
+    return { start, end, period, remainMs: end - now, remainSec: Math.max(0, Math.floor((end - now) / 1000)) };
+  }
+  // EMA 9/21 trend of CLOSED candles (same construction as the signal engine).
+  // 'up'/'down' = clear separation (>0.05% of price), 'neutral-up' /
+  // 'neutral-down' = slight lean, 'flat' = exactly even, null = not enough data.
+  function trendDirection(candles) {
+    if (!candles || candles.length < 22) return null;
+    const closes = candles.map(c => c.close);
+    const e9 = ema(closes, 9), e21 = ema(closes, 21);
+    const i = candles.length - 1;
+    if (e9[i] == null || e21[i] == null || !closes[i]) return null;
+    const diff = (e9[i] - e21[i]) / closes[i];
+    if (diff > 0.0005) return 'up';
+    if (diff < -0.0005) return 'down';
+    if (diff > 0) return 'neutral-up';
+    if (diff < 0) return 'neutral-down';
+    return 'flat';
+  }
+  // Take-profit targets for an active signal. EXACT formula (all distances
+  // measured from the entry price, sign applied for direction):
+  //   momentum factor m from the 5m signal RSI: strong 1.15 (long RSI 60-72 /
+  //     short RSI 28-40), healthy 1.0, weak 0.85.
+  //   ATR distances: d1 = 0.75*ATR*m, d2 = 1.5*ATR*m, d3 = 2.5*ATR*m.
+  //   Level blend with the opposing ranked levels L1/L2/L3 (nearest first):
+  //     TP1 = NEARER of (L1, entry±d1)   (conservative)
+  //     TP2 = NEARER of (L2, entry±d2)   (moderate)
+  //     TP3 = FARTHER of (L3, entry±d3)  (aggressive — through the level)
+  //     (a missing level slot falls back to the ATR price)
+  //   Time scaling: every distance is multiplied by (0.5 + 0.5*remainRatio),
+  //     remainRatio = fraction of the contract window still remaining (0..1),
+  //     so targets pull in as expiry approaches.
+  //   Monotonic guard: each target is at least 0.1*ATR beyond the previous.
+  // Returns {tp1, tp2, tp3} BTC prices — price levels, never payout figures.
+  function computeTargets(input) {
+    const { direction, entry, levels, atr: atrV, rsi: rsiV, remainRatio } = input || {};
+    if ((direction !== 'long' && direction !== 'short') || !isFinite(entry) || !atrV || atrV <= 0) return null;
+    const sign = direction === 'long' ? 1 : -1;
+    const rr = Math.min(1, Math.max(0, remainRatio == null ? 1 : remainRatio));
+    const m = direction === 'long'
+      ? (rsiV >= 60 && rsiV <= 72 ? 1.15 : rsiV >= 52 ? 1.0 : 0.85)
+      : (rsiV <= 40 && rsiV >= 28 ? 1.15 : rsiV <= 48 ? 1.0 : 0.85);
+    const scale = 0.5 + 0.5 * rr;
+    const opp = (levels || []).filter(l => (direction === 'long' ? l.price > entry : l.price < entry))
+      .sort((a, b) => sign * (a.price - b.price)); // nearest first in trade direction
+    const slot = (k, atrMult, lvlPrice, mode) => {
+      const atrD = atrMult * atrV * m;
+      if (lvlPrice == null) return atrD;
+      const lvlD = Math.abs(lvlPrice - entry);
+      return mode === 'far' ? Math.max(lvlD, atrD) : Math.min(lvlD, atrD);
+    };
+    let d1 = slot(1, 0.75, opp[0] ? opp[0].price : null, 'near') * scale;
+    let d2 = slot(2, 1.5, opp[1] ? opp[1].price : null, 'near') * scale;
+    let d3 = slot(3, 2.5, opp[2] ? opp[2].price : null, 'far') * scale;
+    d2 = Math.max(d2, d1 + 0.1 * atrV);
+    d3 = Math.max(d3, d2 + 0.1 * atrV);
+    const px = (d) => Math.round((entry + sign * d) * 100) / 100;
+    return { tp1: px(d1), tp2: px(d2), tp3: px(d3) };
+  }
+  // Entry-decision state machine. Inputs are facts (closed-candle signals,
+  // feed age, remaining time); output is one of ENTER_UP / ENTER_DOWN / WAIT /
+  // NONE / SUPPRESSED plus human-readable reasons. ENTER requires: 15m trend
+  // up-or-neutral-up (mirror for down), 5m closed-candle signal aligned, 1m
+  // closed-candle signal aligned, price on the winning side of the strike
+  // (when a strike is set), fresh feed, and time above the entry cutoff.
+  function decideEntry(input) {
+    const { trend15, sig5, sig1, price, strike, feedAgeMs, remainSec, contractMin } = input || {};
+    const reasons = [];
+    if (feedAgeMs == null || feedAgeMs > STALE_FEED_MS) {
+      return { action: 'SUPPRESSED', direction: null, reasons: ['Feed stale (last message ' + (feedAgeMs == null || !isFinite(feedAgeMs) ? 'never' : Math.round(feedAgeMs / 1000) + 's') + ' ago) — entries suppressed'] };
+    }
+    const cutoff = entryCutoffSec(contractMin);
+    if (remainSec == null || remainSec < cutoff) {
+      return { action: 'SUPPRESSED', direction: null, reasons: ['Only ' + (remainSec == null ? '—' : remainSec + 's') + ' left in this ' + contractMin + 'm contract — below the ' + cutoff + 's entry cutoff'] };
+    }
+    if (price == null) return { action: 'NONE', direction: null, reasons: ['No live price yet'] };
+    const up15 = trend15 === 'up' || trend15 === 'neutral-up';
+    const down15 = trend15 === 'down' || trend15 === 'neutral-down';
+    const s5 = sig5 ? sig5.direction : null, s1 = sig1 ? sig1.direction : null;
+    const side = (dir) => {
+      const t15 = dir === 'long' ? up15 : down15;
+      const opp15 = dir === 'long' ? down15 : up15;
+      let score = (t15 ? 1 : 0) + (s5 === dir ? 1 : 0) + (s1 === dir ? 1 : 0);
+      return { t15, opp15, score };
+    };
+    const up = side('long'), down = side('short');
+    // Direct 15m opposition kills the side entirely (contradiction control).
+    const upLive = !up.opp15, downLive = !down.opp15;
+    const strikeOk = (dir) => strike == null || (dir === 'long' ? price > strike : price < strike);
+    const tryEnter = (dir, s) => {
+      if (!strikeOk(dir)) {
+        reasons.push('15m + 5m + 1m aligned ' + (dir === 'long' ? 'UP' : 'DOWN') + ' but live price is on the wrong side of your strike ($' + fmt0(strike) + ')');
+        return { action: 'WAIT', direction: dir, reasons };
+      }
+      reasons.push('15m trend ' + trend15, '5m closed-candle ' + dir.toUpperCase() + ' signal', '1m closed-candle ' + dir.toUpperCase() + ' confirmation', strike == null ? 'no strike set (price-vs-strike not checked)' : 'price ' + (dir === 'long' ? 'above' : 'below') + ' strike');
+      return { action: dir === 'long' ? 'ENTER_UP' : 'ENTER_DOWN', direction: dir, confluence: (trend15 === 'up' || trend15 === 'down') ? 'Strong — 15m trend + 5m + 1m aligned' : 'Moderate — 15m ' + trend15 + ' + 5m + 1m aligned', reasons };
+    };
+    if (upLive && up.score === 3) return tryEnter('long', up);
+    if (downLive && down.score === 3) return tryEnter('short', down);
+    // Partial alignment -> WAIT (only when a side is genuinely close).
+    const partial = (dir, s) => {
+      if (s.score === 2) {
+        const missing = !s.t15 ? '15m trend not aligned yet' : s5 !== dir ? 'waiting for a 5m closed-candle ' + dir.toUpperCase() + ' signal' : 'waiting for 1m closed-candle confirmation';
+        reasons.push((dir === 'long' ? 'UP' : 'DOWN') + ' setup partial: ' + missing);
+        return { action: 'WAIT', direction: dir, reasons };
+      }
+      return null;
+    };
+    if (upLive) { const w = partial('long', up); if (w) return w; }
+    if (downLive) { const w = partial('short', down); if (w) return w; }
+    if (!s5 && !s1) reasons.push('Engine no-trade / chop state — no 5m or 1m closed-candle signal');
+    else if ((up.opp15 && down.opp15) || (up.opp15 && up.score >= 2) || (down.opp15 && down.score >= 2)) reasons.push('Timeframes conflict — 15m trend opposes the lower-timeframe setup');
+    else reasons.push('No aligned setup right now');
+    return { action: 'NONE', direction: null, reasons };
+  }
+  // Dedupe + contradiction control for ENTER popups: an unresolved active
+  // signal blocks BOTH directions; the same direction never fires twice in
+  // one contract window (checked against the persisted signal log).
+  function canFireEnter(log, active, direction, windowStart) {
+    if (active) return false;
+    return !(log || []).some(e => e.type === 'ENTER' && e.direction === direction && e.windowStart === windowStart);
+  }
+  // Tick-based TP touch check (a factual price event). Returns the TP levels
+  // (1/2/3) newly reached by this price that were not already marked hit.
+  function resolveTpHits(active, price) {
+    if (!active || price == null) return [];
+    const hit = [];
+    const tps = [active.tp1, active.tp2, active.tp3];
+    for (let k = 0; k < 3; k++) {
+      if (active.tpHit && active.tpHit[k + 1]) continue;
+      const reached = active.direction === 'long' ? price >= tps[k] : price <= tps[k];
+      if (reached) hit.push(k + 1);
+    }
+    return hit;
+  }
+  // Confirmed invalidation on a CLOSED 1m candle: close beyond the signal's
+  // invalidation level, or a close across the strike against the position.
+  function checkInvalidation(active, closedClose) {
+    if (!active || closedClose == null) return null;
+    if (active.direction === 'long') {
+      if (closedClose < active.invalidation) return 'Closed 1m candle below the invalidation level ($' + fmt0(active.invalidation) + ')';
+      if (active.strike != null && closedClose < active.strike) return 'Closed 1m candle back below your strike ($' + fmt0(active.strike) + ')';
+    } else {
+      if (closedClose > active.invalidation) return 'Closed 1m candle above the invalidation level ($' + fmt0(active.invalidation) + ')';
+      if (active.strike != null && closedClose > active.strike) return 'Closed 1m candle back above your strike ($' + fmt0(active.strike) + ')';
+    }
+    return null;
+  }
+  // Expiration outcome: final BTC price vs the strike — a price fact, NOT
+  // contract P&L (no payout math anywhere in the log). The final price is
+  // Coinbase spot, so the outcome is a PROJECTION, never a verified contract
+  // result: the app has no official settlement feed (see OUTCOME_BASIS /
+  // SETTLEMENT_STATUS below — every expiration outcome is UNVERIFIED).
+  function expirationOutcome(finalPrice, strike) {
+    if (finalPrice == null || strike == null) return null;
+    return finalPrice > strike ? 'above' : 'below';
+  }
+
+  // ---------- feed separation: Coinbase (TA) vs Chainlink reference (display) ----------
+  // Coinbase spot is the ONLY price input to signals, candidate status,
+  // distance-to-strike, targets, TP hits and expiration outcomes. The
+  // Polymarket Chainlink reference is display-only: it feeds nothing but its
+  // own labelled row, its own freshness-gated distance line, and the
+  // discrepancy warning/log. The helpers below are pure and unit-tested.
+  const CHAINLINK_FRESH_MS = 10000; // gate from the reference feed's own commit: received age AND source-timestamp age must both be <= 10s, socket open
+  const OUTCOME_BASIS = 'Coinbase spot (proxy)';
+  const SETTLEMENT_STATUS = 'UNVERIFIED — official settlement data unavailable';
+  function chainlinkFresh(ref, now) {
+    if (!ref || ref.price == null || !ref.open) return false;
+    return (now - ref.received <= CHAINLINK_FRESH_MS) && (now - ref.timestamp <= CHAINLINK_FRESH_MS);
+  }
+  // Chainlink distance to the price to beat — computed from the Chainlink
+  // reference ONLY, and only while that reference is fresh. Null otherwise
+  // (the UI then shows a "stale — distance not shown" note, never a number).
+  function chainlinkDistance(ref, strike, now) {
+    if (strike == null || !chainlinkFresh(ref, now)) return null;
+    const delta = ref.price - strike;
+    return { delta, side: delta > 0 ? 'above' : delta < 0 ? 'below' : 'at' };
+  }
+  // Feed discrepancy: Coinbase and the (fresh) Chainlink reference on
+  // opposite sides of the price to beat. Exactly-at-strike counts as no side.
+  function feedDiscrepancy(cbPrice, clPrice, strike) {
+    if (cbPrice == null || clPrice == null || strike == null) return null;
+    const cbSide = cbPrice > strike ? 'above' : cbPrice < strike ? 'below' : null;
+    const clSide = clPrice > strike ? 'above' : clPrice < strike ? 'below' : null;
+    if (!cbSide || !clSide || cbSide === clSide) return null;
+    return { cbSide, clSide };
+  }
+  // The ONLY wording under which an expiration outcome may be presented:
+  // projected, Coinbase-based, unverified — never a venue win/loss.
+  function projectedOutcomeText(outcome) {
+    if (!outcome) return 'no projected outcome (no price to beat was set)';
+    return 'projected (Coinbase, unverified): finished ' + outcome + ' the price to beat · settlement: ' + SETTLEMENT_STATUS;
+  }
+  // Fields stamped onto every expiration-outcome log record.
+  function expiryEventFields(finalPrice, strike) {
+    return { outcome: expirationOutcome(finalPrice, strike), basis: OUTCOME_BASIS, settlement: SETTLEMENT_STATUS };
+  }
+  // Accuracy summary over the signal log: counts and simple fractions only.
+  function summarizeLog(log) {
+    const enters = (log || []).filter(e => e.type === 'ENTER');
+    let tp1First = 0, invalidatedFirst = 0, expired = 0, open = 0, above = 0, below = 0;
+    for (const e of enters) {
+      const tp1At = e.tpHitAt && e.tpHitAt[1];
+      if (tp1At && (!e.invalidatedAt || tp1At < e.invalidatedAt)) tp1First++;
+      else if (e.invalidatedAt) invalidatedFirst++;
+      if (e.resolution === 'expired') expired++;
+      if (!e.resolution) open++;
+      if (e.outcome === 'above') above++;
+      else if (e.outcome === 'below') below++;
+    }
+    return { entries: enters.length, tp1First, invalidatedFirst, expired, open, above, below };
+  }
+
   // Expose pure functions for Node-based unit tests
-  if (typeof window !== 'undefined') window.CST = { sma, ema, rsi, atr, findPivots, clusterLevels, detectDivergence, vwap, computeSignal, backtest, bucketStart, tfSeconds, candidateStatus };
-  if (typeof module !== 'undefined') module.exports = { sma, ema, rsi, atr, findPivots, clusterLevels, detectDivergence, vwap, computeSignal, backtest, bucketStart, tfSeconds, candidateStatus };
+  if (typeof window !== 'undefined') window.CST = { sma, ema, rsi, atr, findPivots, clusterLevels, detectDivergence, vwap, computeSignal, backtest, bucketStart, tfSeconds, candidateStatus, selectLevels, contractWindow, entryCutoffSec, trendDirection, computeTargets, decideEntry, canFireEnter, resolveTpHits, checkInvalidation, expirationOutcome, summarizeLog, chainlinkFresh, chainlinkDistance, feedDiscrepancy, projectedOutcomeText, expiryEventFields, CHAINLINK_FRESH_MS, OUTCOME_BASIS, SETTLEMENT_STATUS };
+  if (typeof module !== 'undefined') module.exports = { sma, ema, rsi, atr, findPivots, clusterLevels, detectDivergence, vwap, computeSignal, backtest, bucketStart, tfSeconds, candidateStatus, selectLevels, contractWindow, entryCutoffSec, trendDirection, computeTargets, decideEntry, canFireEnter, resolveTpHits, checkInvalidation, expirationOutcome, summarizeLog, chainlinkFresh, chainlinkDistance, feedDiscrepancy, projectedOutcomeText, expiryEventFields, CHAINLINK_FRESH_MS, OUTCOME_BASIS, SETTLEMENT_STATUS };
 
   // ---------- state ----------
   const state = {
@@ -346,6 +606,12 @@
     cbConnected: false, cbReconnects: 0,
     mode: 'confirmation', sigTf: '15m',
     strike: null, _sigCache: null,
+    contractMin: 15, sigLog: [],
+    // Polymarket Chainlink reference (DISPLAY ONLY — never an engine input;
+    // see the feed-separation helpers below). Updated by connectPolyReference.
+    polyRef: { price: null, timestamp: null, received: null, open: false },
+    discWindowStart: null, // contract window in which a feed discrepancy was last logged
+    engine: { active: null, waitKey: null, reversalKey: null, lastWindowStart: null, atr5: null, levels5: [] },
     signals: [], journal: [], paper: [],
     liq: [], liqBin: 0, liqByb: 0,
     polyIntl: null, polyUS: null,
@@ -361,6 +627,9 @@
       state.alerted = new Set(JSON.parse(localStorage.getItem('cst_alerted') || '[]'));
       const sk = parseFloat(localStorage.getItem('cst_strike'));
       state.strike = (isFinite(sk) && sk > 0) ? sk : null;
+      const cm = parseInt(localStorage.getItem('cst_contract'), 10);
+      state.contractMin = (cm === 5 || cm === 15) ? cm : 15;
+      state.sigLog = JSON.parse(localStorage.getItem('cst_siglog') || '[]');
     } catch (e) { /* fresh start */ }
   }
   function saveStore() {
@@ -369,7 +638,15 @@
       localStorage.setItem('cst_paper', JSON.stringify(state.paper.slice(-200)));
       localStorage.setItem('cst_alerted', JSON.stringify([...state.alerted].slice(-200)));
       localStorage.setItem('cst_strike', state.strike ? String(state.strike) : '');
+      localStorage.setItem('cst_contract', String(state.contractMin));
+      localStorage.setItem('cst_siglog', JSON.stringify(state.sigLog.slice(-300)));
     } catch (e) { /* storage unavailable — journal stays in-memory */ }
+  }
+  function logSignalEvent(ev) {
+    state.sigLog.push(Object.assign({ t: nowMs() }, ev));
+    state.sigLog = state.sigLog.slice(-300);
+    saveStore();
+    renderSigLog();
   }
 
   // ---------- audio alerts (optional, user toggled) ----------
@@ -385,6 +662,16 @@
       o.connect(g); g.connect(audioCtx.destination);
       o.start(); o.stop(audioCtx.currentTime + dur);
     } catch (e) { /* audio unavailable */ }
+  }
+  // Distinct patterns per event kind; beep() itself no-ops unless the user
+  // has enabled sound (the "Audible alerts" toggle, default OFF — browsers
+  // also require a user gesture before any AudioContext can run).
+  function beepPattern(kind) {
+    if (!state.audioOn) return;
+    if (kind === 'enter') { beep(660, 0.12); setTimeout(() => beep(880, 0.2), 150); }
+    else if (kind === 'exit') { beep(440, 0.15); setTimeout(() => beep(330, 0.15), 170); setTimeout(() => beep(220, 0.28), 340); }
+    else if (kind === 'tp') { beep(990, 0.1); setTimeout(() => beep(990, 0.14), 130); }
+    else beep(740, 0.12);
   }
 
   // ---------- Coinbase REST bootstrap ----------
@@ -438,11 +725,13 @@
         cur.volume += size;
       }
     }
+    engineOnTick(price); // TP touch checks for an active signal (factual price events)
   }
   function onCandleClosed(tf, closed) {
     if (!closed) return;
     if (tf === state.sigTf) evaluateSignals(tf);
     if (tf === state.tf) renderAll();
+    engineOnCandleClose(tf);
   }
 
   // ---------- Coinbase WebSocket ----------
@@ -505,9 +794,11 @@
     const now = nowMs();
     $('cd5m').textContent = countdown(now, 300000);
     $('cd15m').textContent = countdown(now, 900000);
-    $('cdMain').textContent = countdown(now, 300000);
+    $('cdMain').textContent = countdown(now, state.contractMin * 60000);
     // main-view status refresh (distance/status use the live price)
     renderMainStatus();
+    engineWatchdog(); // expiry warnings, window-rollover outcomes, level proximity
+    checkFeedDiscrepancy(); // Coinbase vs Chainlink side-of-strike disagreement (warning only, never suppresses entries)
     // paper-trade live P&L refresh
     renderPaper();
   }, 1000);
@@ -549,11 +840,44 @@
   }
 
   // ---------- chart rendering ----------
+  // Main-chart S/R rendering: SOLID lines — supports yellow (#ffd600),
+  // resistances red (#ff5252) — with line width from the strength tier
+  // (major 3px / significant 2px / minor 1px). Each level gets a dark-chip
+  // label "S1 $59,134" / "R2 $59,277" in the level's color. Chips are
+  // de-overlapped vertically (min 14px separation, clamped to the plot area);
+  // the LINES always sit at the true level price — only chips move.
+  function drawRankedLevels(ctx, ranked, geo) {
+    const { w, lo, hi, plotH, y } = geo;
+    const vis = ranked.filter(l => l.price >= lo && l.price <= hi);
+    if (!vis.length) return;
+    ctx.setLineDash([]);
+    for (const l of vis) {
+      ctx.strokeStyle = l.role === 'S' ? '#ffd600' : '#ff5252';
+      ctx.lineWidth = l.width;
+      ctx.beginPath(); ctx.moveTo(0, y(l.price)); ctx.lineTo(w, y(l.price)); ctx.stroke();
+    }
+    ctx.lineWidth = 1;
+    ctx.font = 'bold 10px sans-serif';
+    const chips = vis.map(l => ({ cy: y(l.price), text: l.role + l.rank + ' $' + fmt0(l.price), col: l.role === 'S' ? '#ffd600' : '#ff5252' }));
+    chips.sort((a, b) => a.cy - b.cy);
+    const minSep = 14, topLim = 10, botLim = 8 + plotH - 3;
+    let prev = -Infinity;
+    for (const c of chips) { c.cy = Math.max(Math.min(Math.max(c.cy, topLim), botLim), prev + minSep); prev = c.cy; }
+    let nxt = Infinity;
+    for (let i = chips.length - 1; i >= 0; i--) { chips[i].cy = Math.min(chips[i].cy, nxt - minSep); nxt = chips[i].cy; if (chips[i].cy < topLim) chips[i].cy = topLim; }
+    for (const c of chips) {
+      const tw = ctx.measureText(c.text).width;
+      ctx.fillStyle = 'rgba(5,8,14,0.85)';
+      ctx.fillRect(3, c.cy - 7, tw + 8, 13);
+      ctx.fillStyle = c.col;
+      ctx.fillText(c.text, 7, c.cy + 3);
+    }
+  }
   // Parameterized canvas renderer. The advanced chart uses every feature
   // (EMA, volume, signal markers); the two main-screen charts stay clean:
   // candles + S/R lines + strike line + last-price line only.
   function drawChart(canvas, tf, opts) {
-    const o = Object.assign({ height: 340, ema: true, volume: true, markers: true, srCount: 3, strikeLine: true }, opts || {});
+    const o = Object.assign({ height: 340, ema: true, volume: true, markers: true, srCount: 3, strikeLine: true, srRanked: false }, opts || {});
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     const dpr = window.devicePixelRatio || 1;
@@ -567,11 +891,21 @@
       ctx.fillText('Waiting for candle data…', 16, 40);
       return;
     }
-    const N = Math.min(candles.length, Number(canvas.dataset.bars) || 90);
+    const zoomed = !!(canvas.dataset && canvas.dataset.bars);
+    const N = Math.min(candles.length, Number(canvas.dataset && canvas.dataset.bars) || 90);
     const data = candles.slice(-N);
     let lo = Infinity, hi = -Infinity;
     for (const c of data) { lo = Math.min(lo, c.low); hi = Math.max(hi, c.high); }
-    if (o.strikeLine && state.strike && !canvas.dataset.bars) { lo = Math.min(lo, state.strike); hi = Math.max(hi, state.strike); }
+    // Reference lines (strike, active TPs) widen the scale to stay visible —
+    // but only when the user has NOT explicitly zoomed this chart (dataset.bars
+    // set by the zoom controls); a manual zoom is never overridden.
+    if (!zoomed) {
+      if (o.strikeLine && state.strike) { lo = Math.min(lo, state.strike); hi = Math.max(hi, state.strike); }
+      if (o.srRanked && state.engine && state.engine.active) {
+        const a = state.engine.active;
+        lo = Math.min(lo, a.tp1, a.tp2, a.tp3); hi = Math.max(hi, a.tp1, a.tp2, a.tp3);
+      }
+    }
     const pad = (hi - lo) * 0.08 || 1; lo -= pad; hi += pad;
     const plotH = o.volume ? h - 46 : h - 30, volH = 30;
     const x = (i) => (i + 0.5) * (w / N);
@@ -582,15 +916,24 @@
     const baseIdx = candles.length - data.length;
     // S/R lines
     const lvls = clusterLevels(candles);
-    ctx.setLineDash([4, 4]);
-    for (const l of [...lvls.resist.slice(0, o.srCount), ...lvls.support.slice(0, o.srCount)]) {
-      if (l.price < lo || l.price > hi) continue;
-      ctx.strokeStyle = l.strength === 'major' ? '#ffb300' : l.strength === 'significant' ? '#b07d2b' : '#5a4a1f';
-      ctx.beginPath(); ctx.moveTo(0, y(l.price)); ctx.lineTo(w, y(l.price)); ctx.stroke();
-      ctx.fillStyle = '#ffb300'; ctx.font = '10px sans-serif';
-      ctx.fillText('$' + fmt0(l.price) + ' ' + l.strength, 4, y(l.price) - 3);
+    if (o.srRanked) {
+      // Main charts: ranked S1..S3 / R1..R3 from CLOSED candles only — levels
+      // clustered on closed candles, roles from the last closed close, so a
+      // role flip happens only on a confirmed (closed) breakout.
+      const closed = candles.slice(0, -1);
+      const lastClosedClose = closed.length ? closed[closed.length - 1].close : null;
+      drawRankedLevels(ctx, selectLevels(clusterLevels(closed), lastClosedClose), { w, lo, hi, plotH, y });
+    } else {
+      ctx.setLineDash([4, 4]);
+      for (const l of [...lvls.resist.slice(0, o.srCount), ...lvls.support.slice(0, o.srCount)]) {
+        if (l.price < lo || l.price > hi) continue;
+        ctx.strokeStyle = l.strength === 'major' ? '#ffb300' : l.strength === 'significant' ? '#b07d2b' : '#5a4a1f';
+        ctx.beginPath(); ctx.moveTo(0, y(l.price)); ctx.lineTo(w, y(l.price)); ctx.stroke();
+        ctx.fillStyle = '#ffb300'; ctx.font = '10px sans-serif';
+        ctx.fillText('$' + fmt0(l.price) + ' ' + l.strength, 4, y(l.price) - 3);
+      }
+      ctx.setLineDash([]);
     }
-    ctx.setLineDash([]);
     // strike line (the user-entered price to beat — drawn as entered, never derived or shifted)
     if (o.strikeLine && state.strike && state.strike >= lo && state.strike <= hi) {
       ctx.strokeStyle = '#42a5f5'; ctx.setLineDash([6, 3]);
@@ -644,6 +987,21 @@
       ctx.fillStyle = '#e6e9ef'; ctx.font = '11px sans-serif';
       ctx.fillText('$' + fmt(state.lastPrice), w - 82, y(state.lastPrice) - 4);
     }
+    // active-signal TP lines (main charts only; BTC price levels, not payouts)
+    if (o.srRanked && state.engine && state.engine.active) {
+      const a = state.engine.active;
+      ctx.strokeStyle = '#26a69a'; ctx.setLineDash([3, 3]); ctx.lineWidth = 1;
+      ctx.font = 'bold 10px sans-serif';
+      for (const [tp, name] of [[a.tp1, 'TP1'], [a.tp2, 'TP2'], [a.tp3, 'TP3']]) {
+        if (tp < lo || tp > hi) continue;
+        ctx.beginPath(); ctx.moveTo(0, y(tp)); ctx.lineTo(w, y(tp)); ctx.stroke();
+        const label = name + ' $' + fmt0(tp) + (a.tpHit && a.tpHit[name.slice(2)] ? ' ✓' : '');
+        const tw = ctx.measureText(label).width;
+        ctx.fillStyle = 'rgba(5,8,14,0.85)'; ctx.fillRect(w - tw - 12, y(tp) - 7, tw + 8, 13);
+        ctx.fillStyle = '#26a69a'; ctx.fillText(label, w - tw - 8, y(tp) + 3);
+      }
+      ctx.setLineDash([]);
+    }
     // time labels
     ctx.fillStyle = '#8b93a5'; ctx.font = '10px sans-serif';
     for (let i = 0; i < data.length; i += Math.ceil(N / 5)) {
@@ -664,6 +1022,7 @@
   function initChartZoom() {
     for (const id of ['chart1m','chart5m']) {
       const canvas = $(id);
+      if (!canvas || !canvas.parentElement || !canvas.dataset) continue; // real DOM only (Node test stubs skip)
       const controls = document.createElement('div');
       controls.style.cssText = 'display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:6px';
       const label = document.createElement('span');
@@ -682,7 +1041,7 @@
     }
   }
   function renderMainCharts() {
-    const clean = { height: 240, ema: false, volume: false, markers: false };
+    const clean = { height: 240, ema: false, volume: false, markers: false, srRanked: true };
     drawChart($('chart1m'), '1m', clean);
     drawChart($('chart5m'), '5m', clean);
   }
@@ -740,7 +1099,7 @@
       const lv = clusterLevels(candles5);
       const R = lv.resist[0] || null, S = lv.support[0] || null;
       const lvlTxt = (l, kind) => l
-        ? kind + ' <b>$' + fmt0(l.price) + '</b> <span class="badge ' + (l.strength === 'major' ? 'major' : l.strength === 'significant' ? 'sig' : 'minor') + '">' + l.strength.toUpperCase() + '</span> · ' + l.touches + ' touches'
+        ? kind + ' <b style="color:' + (kind === 'Support' ? '#ffd600' : '#ff5252') + '">$' + fmt0(l.price) + '</b> <span class="badge ' + (l.strength === 'major' ? 'major' : l.strength === 'significant' ? 'sig' : 'minor') + '">' + l.strength.toUpperCase() + '</span> · ' + l.touches + ' touches'
         : kind + ' <b>—</b>';
       $('srNear').innerHTML = lvlTxt(R, 'Resistance') + ' &nbsp;·&nbsp; ' + lvlTxt(S, 'Support');
       $('targetLine').textContent = strike != null
@@ -749,6 +1108,275 @@
     } else {
       $('srNear').textContent = 'Waiting for 5m candles…';
       $('targetLine').textContent = '';
+    }
+    // 15m context strip: trend + nearest MAJOR 15m levels (closed candles only)
+    const ctxEl = $('ctx15');
+    if (ctxEl) {
+      const c15 = state.candles['15m'];
+      if (c15 && c15.length >= 23) {
+        const closed15 = c15.slice(0, -1);
+        const lastClose15 = closed15[closed15.length - 1].close;
+        const tr = trendDirection(closed15);
+        const lv15 = clusterLevels(closed15);
+        const majors = [...lv15.resist, ...lv15.support].filter(l => l.strength === 'major');
+        const mR = majors.filter(l => l.price > lastClose15).sort((a, b) => a.price - b.price)[0];
+        const mS = majors.filter(l => l.price < lastClose15).sort((a, b) => b.price - a.price)[0];
+        ctxEl.innerHTML = '15m trend <b>' + (tr ? tr.replace('-', ' ') : '—') + '</b> · nearest major 15m resistance <b style="color:#ff5252">' + (mR ? '$' + fmt0(mR.price) : 'none in range') + '</b> · major support <b style="color:#ffd600">' + (mS ? '$' + fmt0(mS.price) : 'none in range') + '</b>';
+      } else {
+        ctxEl.textContent = '15m context loading…';
+      }
+    }
+  }
+
+  // ---------- entry popups + signal engine (manual trading only) ----------
+  // The app NEVER places or implies automatic trades. Popups are price-event
+  // and signal-state notifications for a human trading manually on
+  // Polymarket/Kalshi. Confirmed entries/exits come only from CLOSED candles;
+  // the one preliminary element (POTENTIAL REVERSAL) is labelled as such.
+  const popupEls = {};
+  function showPopup(id, kind, title, bodyHtml) {
+    const box = $('popups');
+    if (!box) return;
+    let el = popupEls[id];
+    if (!el) {
+      el = document.createElement('div');
+      el.innerHTML = '<div class="popup-head"><span class="popup-title"></span><button type="button" class="popup-close" aria-label="Dismiss">×</button></div><div class="popup-body"></div>';
+      el.querySelector('.popup-close').addEventListener('click', () => dismissPopup(id));
+      box.appendChild(el);
+      popupEls[id] = el;
+    }
+    el.className = 'popup ' + kind;
+    el.querySelector('.popup-title').textContent = title;
+    el.querySelector('.popup-body').innerHTML = bodyHtml;
+  }
+  function dismissPopup(id) {
+    const el = popupEls[id];
+    if (el) { el.remove(); delete popupEls[id]; }
+  }
+  function fmtClock(sec) {
+    const m = Math.floor(sec / 60), s = Math.floor(sec % 60);
+    return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+  }
+  function resolveActive(resolution) {
+    const eng = state.engine, a = eng.active;
+    if (!a) return;
+    if (a.logEntry) a.logEntry.resolution = resolution;
+    eng.active = null;
+    for (const id of ['enter', 'tp1', 'tp2', 'tp3', 'warn', 'warnExp', 'warnSr']) dismissPopup(id);
+    saveStore();
+    renderMainCharts(); // TP lines come off both charts
+  }
+  function fireEnter(dir, decision, win, sig5) {
+    const eng = state.engine;
+    const entry = state.lastPrice;
+    const closed5 = state.candles['5m'].slice(0, -1);
+    const ranked5 = selectLevels(clusterLevels(closed5), closed5.length ? closed5[closed5.length - 1].close : null);
+    const targets = computeTargets({
+      direction: dir, entry, levels: ranked5, atr: sig5 ? sig5.atr : null,
+      rsi: sig5 ? sig5.rsi : null, remainRatio: win.remainMs / win.period
+    });
+    if (!targets || !sig5) return;
+    const active = {
+      id: 'ENT-' + win.start + '-' + dir, direction: dir, entryPrice: entry,
+      strike: state.strike, tp1: targets.tp1, tp2: targets.tp2, tp3: targets.tp3,
+      invalidation: sig5.invalidation, windowStart: win.start, windowEnd: win.end,
+      firedAt: nowMs(), tpHit: {}, tpHitAt: {}, warned: {}, logEntry: null
+    };
+    eng.active = active;
+    eng.waitKey = null; dismissPopup('wait');
+    logSignalEvent({ type: 'ENTER', id: active.id, direction: dir, price: entry, entryPrice: entry, strike: active.strike, tp1: active.tp1, tp2: active.tp2, tp3: active.tp3, invalidation: active.invalidation, windowStart: win.start, windowEnd: win.end, note: decision.reasons.join('; ') });
+    active.logEntry = state.sigLog[state.sigLog.length - 1];
+    showPopup('enter', dir === 'long' ? 'enter-up' : 'enter-down', dir === 'long' ? 'ENTER UP NOW' : 'ENTER DOWN NOW',
+      '<b>' + (dir === 'long' ? 'UP' : 'DOWN') + '</b> · BTC entry price <b>$' + fmt(entry) + '</b><br>' +
+      'Price to beat: <b>' + (active.strike != null ? '$' + fmt0(active.strike) : 'not set') + '</b><br>' +
+      'Confluence: <b>' + decision.confluence + '</b><br>' +
+      'Time left in contract: <b>' + fmtClock(win.remainSec) + '</b> (' + state.contractMin + 'm window)<br>' +
+      decision.reasons.map(r => '• ' + r).join('<br>') + '<br>' +
+      'TP1 <b>$' + fmt(active.tp1) + '</b> · TP2 <b>$' + fmt(active.tp2) + '</b> · TP3 <b>$' + fmt(active.tp3) + '</b> (BTC price levels, not payouts)<br>' +
+      'Invalidation / suggested exit: <b>$' + fmt(active.invalidation) + '</b>' +
+      '<br><span class="fine">Signal only — you place trades manually; this app never trades.</span>');
+    beepPattern('enter');
+    renderMainCharts(); // TP lines appear on both charts
+  }
+  function engineEvaluate() {
+    const eng = state.engine;
+    const now = nowMs();
+    const win = contractWindow(now, state.contractMin);
+    const closed5 = state.candles['5m'].slice(0, -1);
+    const closed1 = state.candles['1m'].slice(0, -1);
+    const closed15 = state.candles['15m'].slice(0, -1);
+    if (closed5.length < 40 || closed1.length < 40 || state.lastPrice == null) return;
+    const sig5 = currentSignal('5m'), sig1 = currentSignal('1m');
+    const decision = decideEntry({
+      trend15: trendDirection(closed15), sig5, sig1,
+      price: state.lastPrice, strike: state.strike,
+      feedAgeMs: state.lastMsgAt ? now - state.lastMsgAt : Infinity,
+      remainSec: win.remainSec, contractMin: state.contractMin
+    });
+    eng.lastDecision = decision;
+    if (decision.action === 'ENTER_UP' || decision.action === 'ENTER_DOWN') {
+      if (canFireEnter(state.sigLog, eng.active, decision.direction, win.start)) fireEnter(decision.direction, decision, win, sig5);
+    } else if (decision.action === 'WAIT' && !eng.active) {
+      const key = win.start + '|' + decision.direction + '|' + decision.reasons.join(';');
+      if (eng.waitKey !== key) {
+        eng.waitKey = key;
+        showPopup('wait', 'wait', 'WAIT FOR CONFIRMATION',
+          '<b>' + (decision.direction === 'long' ? 'UP' : 'DOWN') + ' setup forming.</b><br>' + decision.reasons.map(r => '• ' + r).join('<br>') +
+          '<br><span class="fine">Not an entry — the timeframes are not fully aligned yet. ' + fmtClock(win.remainSec) + ' left in this ' + state.contractMin + 'm window.</span>');
+        logSignalEvent({ type: 'WAIT', direction: decision.direction, price: state.lastPrice, strike: state.strike, windowStart: win.start, windowEnd: win.end, note: decision.reasons.join('; ') });
+      }
+    } else if (eng.waitKey) {
+      eng.waitKey = null; dismissPopup('wait'); // superseded by changed conditions
+    }
+    // POTENTIAL REVERSAL (preliminary): reversal-mode pattern on the last
+    // CLOSED 5m candle opposing the active position or prevailing 5m signal.
+    const rev = computeSignal(closed5, 'reversal', { timeframe: '5m', bookImbalance: state.bookImbalance, aggressorDelta: state.aggressorDelta, levels: clusterLevels(closed5) });
+    if (rev) {
+      const against = eng.active ? rev.direction !== eng.active.direction : (sig5 ? rev.direction !== sig5.direction : false);
+      const key = 'REV-' + rev.time + '-' + rev.direction;
+      if (against && eng.reversalKey !== key) {
+        eng.reversalKey = key;
+        showPopup('reversal', 'reversal', 'POTENTIAL REVERSAL — PRELIMINARY',
+          '<b>' + (rev.direction === 'long' ? 'Bullish' : 'Bearish') + ' reversal pattern</b> on the last closed 5m candle.<br>' + rev.reasons.map(r => '• ' + r).join('<br>') +
+          '<br><span class="fine">Preliminary warning only — not a confirmed signal and not an exit instruction.</span>');
+        logSignalEvent({ type: 'REVERSAL', direction: rev.direction, price: state.lastPrice, strike: state.strike, windowStart: win.start, windowEnd: win.end, note: 'preliminary: ' + rev.reasons.join('; ') });
+        beepPattern('warn');
+      }
+    }
+  }
+  function engineOnTick(price) {
+    const a = state.engine.active;
+    if (!a || price == null) return;
+    for (const k of resolveTpHits(a, price)) {
+      a.tpHit[k] = true; a.tpHitAt[k] = nowMs();
+      if (a.logEntry) a.logEntry.tpHitAt = a.tpHitAt;
+      const lvl = [a.tp1, a.tp2, a.tp3][k - 1];
+      logSignalEvent({ type: 'TP', direction: a.direction, price, strike: a.strike, windowStart: a.windowStart, windowEnd: a.windowEnd, note: 'TP' + k + ' reached at $' + fmt(price) + ' (level $' + fmt(lvl) + ') — factual price touch' });
+      showPopup('tp' + k, 'tp', 'TAKE PROFIT — TP' + k + ' REACHED',
+        'BTC touched <b>$' + fmt(price) + '</b>, reaching TP' + k + ' ($' + fmt(lvl) + ') for the active ' + (a.direction === 'long' ? 'UP' : 'DOWN') + ' signal.<br><span class="fine">A BTC price-level event — not a payout or profit figure.</span>');
+      beepPattern('tp');
+      saveStore();
+      if (k === 3) resolveActive('tp3');
+    }
+  }
+  function engineOnCandleClose(tf) {
+    const eng = state.engine;
+    if (tf === '5m') {
+      const closed5 = state.candles['5m'].slice(0, -1);
+      if (closed5.length >= 15) {
+        const a = atr(closed5, 14);
+        eng.atr5 = a[a.length - 1];
+        eng.levels5 = selectLevels(clusterLevels(closed5), closed5[closed5.length - 1].close);
+      }
+      const act = eng.active;
+      if (act && !act.warned.momentum) {
+        const s5 = currentSignal('5m');
+        if (!s5 || s5.direction !== act.direction) {
+          act.warned.momentum = true;
+          showPopup('warn', 'warn', 'WARNING — MOMENTUM WEAKENING',
+            'The 5m closed-candle engine no longer confirms the active ' + (act.direction === 'long' ? 'UP' : 'DOWN') + ' signal (' + (s5 ? 'now showing ' + s5.direction.toUpperCase() : 'no-trade state') + ').<br><span class="fine">Warning only — the confirmed exit rule is a closed 1m candle beyond invalidation or back across your strike.</span>');
+          logSignalEvent({ type: 'WARNING', direction: act.direction, price: state.lastPrice, strike: act.strike, windowStart: act.windowStart, windowEnd: act.windowEnd, note: 'momentum weakening: 5m engine no longer confirms the position' });
+          beepPattern('warn');
+        }
+      }
+    }
+    if (tf === '1m' && eng.active) {
+      const closed1 = state.candles['1m'].slice(0, -1);
+      const lastClose = closed1.length ? closed1[closed1.length - 1].close : null;
+      const why = checkInvalidation(eng.active, lastClose);
+      if (why) {
+        const a = eng.active;
+        if (a.logEntry) a.logEntry.invalidatedAt = nowMs();
+        logSignalEvent({ type: 'INVALIDATED', direction: a.direction, price: lastClose, strike: a.strike, windowStart: a.windowStart, windowEnd: a.windowEnd, note: why });
+        showPopup('exit', 'exit', 'EXIT NOW', '<b>' + why + '.</b><br>The active ' + (a.direction === 'long' ? 'UP' : 'DOWN') + ' entry at $' + fmt(a.entryPrice) + ' is invalidated.<br><span class="fine">Confirmed on a closed 1m candle — not a preliminary warning.</span>');
+        beepPattern('exit');
+        resolveActive('invalidated');
+        return;
+      }
+    }
+    if (tf === '1m' || tf === '5m') engineEvaluate();
+  }
+  // ---------- feed discrepancy warning (Coinbase vs Chainlink reference) ----------
+  // Warning ONLY: a discrepancy never suppresses or alters entries. Contract
+  // settlement follows the venue's source, not Coinbase, so the user must see
+  // it when the two feeds sit on opposite sides of the price to beat. Logged
+  // once per contract window (deduped via state.discWindowStart).
+  let discWarnEl = null;
+  function checkFeedDiscrepancy() {
+    const now = nowMs();
+    const win = contractWindow(now, state.contractMin);
+    const ref = state.polyRef;
+    const disc = (state.strike != null && chainlinkFresh(ref, now))
+      ? feedDiscrepancy(state.lastPrice, ref.price, state.strike) : null;
+    if (disc) {
+      if (!discWarnEl) {
+        const host = $('candStatus') && $('candStatus').parentElement;
+        if (host && host.appendChild) {
+          discWarnEl = document.createElement('div');
+          discWarnEl.id = 'discWarn';
+          discWarnEl.className = 'fine';
+          discWarnEl.style.cssText = 'margin-top:8px;padding:8px 10px;border:1px solid #ffb300;border-radius:8px;background:rgba(255,179,0,0.12);color:#ffca28;font-size:13px';
+          host.appendChild(discWarnEl);
+        }
+      }
+      if (discWarnEl) {
+        discWarnEl.textContent = '⚠ Feed discrepancy: Coinbase and the Chainlink reference disagree on the price to beat — Coinbase: ' + disc.cbSide + ' · Chainlink: ' + disc.clSide + '. Contract settlement follows the venue\'s source, not Coinbase.';
+        discWarnEl.classList.remove('hidden');
+      }
+      if (state.discWindowStart !== win.start) {
+        state.discWindowStart = win.start;
+        logSignalEvent({ type: 'DISCREPANCY', price: state.lastPrice, strike: state.strike, windowStart: win.start, windowEnd: win.end, note: 'Feed discrepancy (warning only — entries not suppressed): Coinbase ' + disc.cbSide + ' the price to beat ($' + fmt(state.lastPrice) + ') vs Chainlink reference ' + disc.clSide + ' ($' + fmt(ref.price) + '). Settlement follows the venue source, not Coinbase.' });
+      }
+    } else if (discWarnEl) {
+      discWarnEl.classList.add('hidden');
+    }
+  }
+
+  function engineWatchdog() {
+    const eng = state.engine;
+    const now = nowMs();
+    const win = contractWindow(now, state.contractMin);
+    if (eng.lastWindowStart != null && win.start !== eng.lastWindowStart) {
+      // A contract window just ended: record the expiration outcome (final
+      // BTC price vs strike) on every ENTER fired in that window.
+      const endedEnd = eng.lastWindowStart + win.period;
+      for (const e of state.sigLog) {
+        if (e.type === 'ENTER' && e.windowEnd === endedEnd && !e.outcomeRecorded) {
+          e.outcomeRecorded = true;
+          const ef = expiryEventFields(state.lastPrice, e.strike);
+          e.outcome = ef.outcome;
+          e.basis = ef.basis; e.settlement = ef.settlement;
+          logSignalEvent({ type: 'EXPIRY', direction: e.direction, price: state.lastPrice, strike: e.strike, windowStart: e.windowStart, windowEnd: e.windowEnd, outcome: ef.outcome, basis: ef.basis, settlement: ef.settlement, note: e.strike != null ? 'Window closed — ' + projectedOutcomeText(ef.outcome) + '. Final BTC (Coinbase spot) $' + fmt(state.lastPrice) + ' vs price to beat $' + fmt0(e.strike) + '. Basis: ' + ef.basis + '. This is a projection, not a verified Polymarket/Kalshi result.' : 'Window closed: BTC (Coinbase spot) $' + fmt(state.lastPrice) + ' — no price to beat was set, so no projected outcome. Settlement: ' + ef.settlement + '.' });
+        }
+      }
+      if (eng.active && eng.active.windowEnd <= now) {
+        const a = eng.active;
+        showPopup('info', 'info', 'CONTRACT WINDOW CLOSED',
+          'The window for the active ' + (a.direction === 'long' ? 'UP' : 'DOWN') + ' signal ended. Final BTC price (Coinbase spot) <b>$' + fmt(state.lastPrice) + '</b>' + (a.strike != null ? ' vs price to beat $' + fmt0(a.strike) + ' — <b>' + projectedOutcomeText(expirationOutcome(state.lastPrice, a.strike)) + '</b>' : ' (no price to beat was set)') + '.<br><span class="fine">Projected from Coinbase spot only — not a verified contract result or contract P&L.</span>');
+        resolveActive('expired');
+      }
+      eng.waitKey = null; dismissPopup('wait'); dismissPopup('reversal');
+      saveStore();
+    }
+    eng.lastWindowStart = win.start;
+    const a = eng.active;
+    if (!a) return;
+    if (!a.warned.expiry && a.windowEnd === win.end && win.remainSec <= EXPIRY_WARN_SEC) {
+      a.warned.expiry = true;
+      showPopup('warnExp', 'warn', 'WARNING — EXPIRY APPROACHING',
+        'Only <b>' + win.remainSec + 's</b> left in this contract window for the active ' + (a.direction === 'long' ? 'UP' : 'DOWN') + ' signal.');
+      logSignalEvent({ type: 'WARNING', direction: a.direction, price: state.lastPrice, strike: a.strike, windowStart: a.windowStart, windowEnd: a.windowEnd, note: 'expiry approaching: ' + win.remainSec + 's remaining (threshold ' + EXPIRY_WARN_SEC + 's)' });
+      beepPattern('warn');
+    }
+    if (!a.warned.sr && eng.levels5.length && eng.atr5 && state.lastPrice != null) {
+      const opp = eng.levels5.find(l => l.tier === 'major' && (a.direction === 'long' ? l.role === 'R' : l.role === 'S'));
+      if (opp && Math.abs(opp.price - state.lastPrice) <= Math.max(0.25 * eng.atr5, opp.price * 0.0005)) {
+        a.warned.sr = true;
+        showPopup('warnSr', 'warn', 'WARNING — MAJOR LEVEL AHEAD',
+          'Price is approaching the major ' + (opp.role === 'R' ? 'resistance' : 'support') + ' <b>$' + fmt0(opp.price) + '</b> (' + opp.touches + ' touches, 5m pivots) against the active ' + (a.direction === 'long' ? 'UP' : 'DOWN') + ' signal.<br><span class="fine">Warning only — not an exit instruction.</span>');
+        logSignalEvent({ type: 'WARNING', direction: a.direction, price: state.lastPrice, strike: a.strike, windowStart: a.windowStart, windowEnd: a.windowEnd, note: 'approaching major opposing level $' + fmt0(opp.price) });
+        beepPattern('warn');
+      }
     }
   }
 
@@ -838,7 +1466,7 @@
   }
 
   function renderAll() {
-    renderChart(); renderIndicators(); renderSignals(); renderPaper(); renderJournal(); renderMain();
+    renderChart(); renderIndicators(); renderSignals(); renderPaper(); renderJournal(); renderMain(); renderSigLog();
   }
 
   // ---------- contracts: Polymarket (intl + US) ----------
@@ -1071,6 +1699,25 @@
       if (j) { j.outcome = sel.value; saveStore(); }
     }));
   }
+  // Signal log (accuracy testing): every popup-engine event, persisted on
+  // this device. Outcomes are price-vs-strike facts — never contract P&L.
+  function renderSigLog() {
+    const listEl = $('sigLogList'), sumEl = $('sigLogSummary');
+    if (!listEl || !sumEl) return;
+    const s = summarizeLog(state.sigLog);
+    sumEl.innerHTML = state.sigLog.length
+      ? 'Entries fired: <b>' + s.entries + '</b> · hit TP1 before invalidation: <b>' + s.tp1First + '</b> · invalidated before TP1: <b>' + s.invalidatedFirst + '</b> · expired while active: <b>' + s.expired + '</b> · still open: <b>' + s.open + '</b> · projected window outcomes vs price to beat (Coinbase spot, unverified — not official settlement): above <b>' + s.above + '</b> / below <b>' + s.below + '</b>.<br><span class="fine">Counts from this device\'s log only — a record of past events, not a probability or a prediction of future performance. Expiration outcomes are Coinbase-based projections; official Polymarket/Kalshi settlement data is unavailable in this app.</span>'
+      : 'No signal events logged yet.';
+    const items = state.sigLog.slice(-30).reverse();
+    listEl.innerHTML = items.length ? items.map(e => '<li><b>' + e.type + '</b>' + (e.direction ? ' · ' + (e.direction === 'long' ? '▲ UP' : '▼ DOWN') : '') + ' · ' + new Date(e.t).toLocaleString() + (e.price != null ? ' · BTC $' + fmt(e.price) : '') + (e.note ? '<br><span class="fine">' + e.note + '</span>' : '') + (e.type === 'EXPIRY' ? '<br><span class="fine">Basis: ' + (e.basis || 'Coinbase spot (proxy)') + ' · Settlement: ' + (e.settlement || 'UNVERIFIED — official settlement data unavailable') + '</span>' : '') + '</li>').join('') : '<li class="fine">No signal events yet. ENTER / WAIT / TP / exit events are recorded here automatically.</li>';
+  }
+  function updateContractUI() {
+    document.querySelectorAll('.cf').forEach(b => b.classList.toggle('active', Number(b.getAttribute('data-contract')) === state.contractMin));
+    const bEl = $('cdBoundaries');
+    if (bEl) bEl.textContent = state.contractMin === 15 ? 'wall-clock :00/:15/:30/:45 boundaries' : 'wall-clock :00/:05 boundaries';
+    const lEl = $('contractLabel');
+    if (lEl) lEl.textContent = state.contractMin + '-min contract';
+  }
 
   // ---------- backtest UI ----------
   async function runBacktest() {
@@ -1170,6 +1817,19 @@
       if (!confirm('Clear the whole journal on this device?')) return;
       state.journal = []; saveStore(); renderJournal();
     });
+    // contract length selector (5m / 15m, default 15m, persisted)
+    document.querySelectorAll('.cf').forEach(b => b.addEventListener('click', () => {
+      state.contractMin = Number(b.getAttribute('data-contract')) === 5 ? 5 : 15;
+      saveStore();
+      updateContractUI();
+      renderMainStatus();
+    }));
+    updateContractUI();
+    const slc = $('sigLogClear');
+    if (slc) slc.addEventListener('click', () => {
+      if (!confirm('Clear the signal log on this device?')) return;
+      state.sigLog = []; saveStore(); renderSigLog();
+    });
     window.addEventListener('resize', () => { renderChart(); renderMainCharts(); });
     // refresh contract panels every 60s
     setInterval(() => { fetchPolymarketIntl(); fetchPolymarketUS(); }, 60000);
@@ -1191,47 +1851,60 @@
       }
     }
     saveStore(); renderAll();
+    engineEvaluate(); // one entry-decision pass on the loaded history
   });
   // Independent Polymarket reference feed; never substitute for Coinbase candles.
   function connectPolyReference() {
     const row = document.createElement('div');
     row.className = 'fine';
-    row.style.cssText = 'padding:8px 0;font-size:13px';
-    $('distPrice').parentElement.appendChild(row);
-    let last = null, socket, retry = 1000, ping;
+    row.style.cssText = 'padding:8px 0 0;font-size:13px';
+    // Separate Chainlink distance line (clarification): computed from the
+    // Chainlink reference ONLY, shown only while it is fresh — never blended
+    // with the Coinbase distance in renderMainStatus.
+    const distRow = document.createElement('div');
+    distRow.className = 'fine';
+    distRow.style.cssText = 'padding:2px 0 8px;font-size:13px';
+    const host = $('distPrice') && $('distPrice').parentElement;
+    if (host && host.appendChild) { host.appendChild(row); host.appendChild(distRow); }
+    let socket, retry = 1000, ping;
     function show() {
-      if (!last || Date.now()-last.received > 10000 || Date.now()-last.timestamp > 10000 || socket?.readyState !== 1) {
-        row.textContent = 'Polymarket Chainlink reference: unavailable / stale'; return;
+      const now = Date.now();
+      const ref = state.polyRef;
+      if (!chainlinkFresh(ref, now)) {
+        row.textContent = 'Polymarket Chainlink reference: unavailable / stale';
+        distRow.textContent = state.strike != null ? 'Chainlink reference stale \u2014 distance not shown' : '';
+        return;
       }
-      const age = Date.now()-last.timestamp;
-      const delta = state.strike ? ' · strike distance '+(last.price-state.strike>=0?'+':'')+fmt(last.price-state.strike) : '';
-      row.textContent = 'Polymarket Chainlink reference: 
-  fetchPolymarketIntl();
-  fetchPolymarketUS();
-  fetchKalshi();
-})();
-+fmt(last.price)+delta+' · source age '+Math.round(age)+' ms (local clock)';
+      const age = now - ref.timestamp;
+      row.textContent = 'Polymarket Chainlink reference: $' + fmt(ref.price) + ' \u00b7 source age ' + Math.round(age) + ' ms (local clock)';
+      const cd = chainlinkDistance(ref, state.strike, now);
+      distRow.textContent = cd
+        ? 'Chainlink distance to price to beat: ' + (cd.delta >= 0 ? '+' : '-') + '$' + fmt(Math.abs(cd.delta)) + (cd.side === 'at' ? ' (at the price to beat)' : ' (' + cd.side + ')')
+        : '';
     }
     function open() {
       socket = new WebSocket('wss://ws-live-data.polymarket.com');
       socket.onopen = () => {
-        retry=1000;
-        socket.send(JSON.stringify({action:'subscribe',subscriptions:[{topic:'crypto_prices_chainlink',type:'*',filters:JSON.stringify({symbol:'btc/usd'})}]}));
-        ping=setInterval(()=>{if(socket.readyState===1)socket.send('PING');},5000);
+        retry = 1000;
+        state.polyRef.open = true;
+        socket.send(JSON.stringify({ action: 'subscribe', subscriptions: [{ topic: 'crypto_prices_chainlink', type: '*', filters: JSON.stringify({ symbol: 'btc/usd' }) }] }));
+        ping = setInterval(() => { if (socket.readyState === 1) socket.send('PING'); }, 5000);
       };
       socket.onmessage = e => {
-        let m; try {m=JSON.parse(e.data);} catch {return;}
-        const p=m.payload;
-        if(m.topic!=='crypto_prices_chainlink'||!p||String(p.symbol).toLowerCase()!=='btc/usd')return;
-        const price=Number(p.value), timestamp=Number(p.timestamp);
-        if(!Number.isFinite(price)||price<=0||!Number.isFinite(timestamp)||timestamp<1e12|| (last&&timestamp<last.timestamp))return;
-        last={price,timestamp,received:Date.now()};show();
+        let m; try { m = JSON.parse(e.data); } catch { return; }
+        const p = m.payload;
+        if (m.topic !== 'crypto_prices_chainlink' || !p || String(p.symbol).toLowerCase() !== 'btc/usd') return;
+        const price = Number(p.value), timestamp = Number(p.timestamp);
+        if (!Number.isFinite(price) || price <= 0 || !Number.isFinite(timestamp) || timestamp < 1e12 || (state.polyRef.timestamp && timestamp < state.polyRef.timestamp)) return;
+        state.polyRef = { price, timestamp, received: Date.now(), open: true };
+        show();
       };
-      socket.onclose=()=>{clearInterval(ping);show();setTimeout(open,retry);retry=Math.min(30000,retry*2);};
-      socket.onerror=()=>socket.close();
+      socket.onclose = () => { clearInterval(ping); state.polyRef.open = false; show(); setTimeout(open, retry); retry = Math.min(30000, retry * 2); };
+      socket.onerror = () => socket.close();
     }
-    setInterval(show,1000);show();open();
+    setInterval(show, 1000); show(); open();
   }
+
   connectCoinbase();
   connectPolyReference();
   connectLiquidations();

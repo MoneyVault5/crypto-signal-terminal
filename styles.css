@@ -152,6 +152,7 @@ footer{max-width:1100px;margin:0 auto;padding:16px 12px 40px;border-top:1px soli
 .chart-head{font-size:12px;font-weight:700;color:var(--muted);margin:0 0 6px 2px}
 .chart-wrap canvas{width:100%;display:block}
 .sw.strike{background:var(--blue)} .sw.lastp{background:#e6e9ef}
+.sw.sup{background:#ffd600} .sw.res{background:var(--red2)}
 .sr-near{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);
   padding:4px 12px 12px;margin-top:4px;font-size:14px;font-variant-numeric:tabular-nums}
 .target-line{margin-top:8px;font-size:13px;color:var(--text)}
@@ -162,3 +163,29 @@ footer{max-width:1100px;margin:0 auto;padding:16px 12px 40px;border-top:1px soli
 #btResults table{width:100%;border-collapse:collapse;font-size:13px;margin:8px 0}
 #btResults td,#btResults th{border-bottom:1px solid var(--border);padding:5px 4px;text-align:right}
 #btResults td:first-child,#btResults th:first-child{text-align:left}
+/* ---- contract selector, 15m strip, popups, signal log ---- */
+.cf{background:var(--panel2);border:1px solid var(--border);color:var(--muted);
+  padding:6px 12px;border-radius:8px;font-weight:700;cursor:pointer}
+.cf.active{background:var(--accent);color:#111;border-color:var(--accent)}
+.contract-row{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin:10px 0 2px}
+.contract-row .lbl{font-size:11px;color:var(--muted)}
+.ctx-strip{background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);
+  padding:8px 12px;font-size:13px;margin-bottom:8px;font-variant-numeric:tabular-nums}
+.tp-note{margin:4px 0 10px}
+.popups{position:fixed;top:64px;right:12px;z-index:60;display:flex;flex-direction:column;
+  gap:8px;width:min(350px,94vw)}
+.popup{background:var(--panel2);border:1px solid var(--border);border-left:5px solid #888;
+  border-radius:8px;padding:10px 12px;box-shadow:0 8px 24px rgba(0,0,0,.55);font-size:13px}
+.popup.enter-up{border-left-color:var(--green2)}
+.popup.enter-down{border-left-color:var(--red2)}
+.popup.wait{border-left-color:#ffd600}
+.popup.reversal{border-left-color:#ff9800}
+.popup.tp{border-left-color:var(--green2)}
+.popup.exit{border-left-color:var(--red2);background:#2a1215}
+.popup.warn{border-left-color:#ff9800}
+.popup.info{border-left-color:var(--muted)}
+.popup-head{display:flex;justify-content:space-between;align-items:center;gap:8px;
+  font-weight:800;font-size:13px;letter-spacing:.02em;margin-bottom:4px}
+.popup-close{background:none;border:none;color:var(--muted);font-size:18px;cursor:pointer;
+  line-height:1;padding:0 2px}
+.popup-body{font-variant-numeric:tabular-nums;line-height:1.5}

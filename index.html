@@ -20,6 +20,8 @@
   </div>
 </header>
 
+<div id="popups" class="popups" aria-live="polite"></div>
+
 <div class="price-strip">
   <div class="price-block">
     <div class="lbl">BTC-USD · Coinbase spot</div>
@@ -54,8 +56,15 @@
         <div><span class="lbl">BTC-USD now · Coinbase spot</span><div class="dist-price" id="distPrice">—</div></div>
         <div><span class="lbl">Distance to strike (live − strike)</span><div class="dist-val" id="distValue">Enter the price to beat to see distance</div></div>
       </div>
-      <div class="cd-row"><span>5-min window · closes in <b id="cdMain">--:--</b> · wall-clock :00/:05 boundaries</span></div>
-      <p class="fine proxy-note">Coinbase spot is a proxy — Kalshi settles on BRTI, Polymarket on Chainlink; settlement alignment unverified.</p>
+      <div class="contract-row">
+        <span class="lbl">Contract length — signals only; you place trades manually, this app never trades</span>
+        <div class="tf-group" role="group" aria-label="Contract length">
+          <button class="cf" data-contract="5" type="button">5-minute</button>
+          <button class="cf active" data-contract="15" type="button">15-minute</button>
+        </div>
+      </div>
+      <div class="cd-row"><span><b id="contractLabel">15-min contract</b> · expires in <b id="cdMain">--:--</b> · <span id="cdBoundaries">wall-clock :00/:15/:30/:45 boundaries</span></span></div>
+      <p class="fine proxy-note">Windows are wall-clock assumptions. Coinbase spot is a proxy — Kalshi settles on BRTI, Polymarket on Chainlink; settlement alignment unverified. Do not assume Coinbase = settlement price.</p>
     </div>
 
     <div class="charts-grid">
@@ -77,10 +86,14 @@
     <div class="legend">
       <span><i class="sw up"></i> Bullish candle</span>
       <span><i class="sw down"></i> Bearish candle</span>
-      <span><i class="sw sr"></i> S/R level</span>
+      <span><i class="sw sup"></i> Support</span>
+      <span><i class="sw res"></i> Resistance</span>
       <span><i class="sw strike"></i> Your strike</span>
       <span><i class="sw lastp"></i> Last price</span>
     </div>
+
+    <div class="ctx-strip" id="ctx15">15m context loading…</div>
+    <p class="fine tp-note">TP1/TP2/TP3 lines on the charts are <b>BTC price levels, not payout or profit estimates</b>. Live Polymarket/Kalshi contract prices are not available in this app (Kalshi is browser-blocked; Polymarket US 15m not found), so no payout figures are shown — ever.</p>
 
     <div class="sr-near">
       <h3>Nearest support / resistance <span class="tag">5m pivots · market-derived — never adjusted for your strike</span></h3>
@@ -270,6 +283,10 @@
       <div id="ptOpen"></div>
       <div id="ptClosed"></div>
     </div>
+    <h4>Signal log <span class="tag">this device (localStorage) — price events only, not contract P&amp;L</span></h4>
+    <div id="sigLogSummary" class="fine">No signal events logged yet.</div>
+    <div class="journal-actions"><button id="sigLogClear" class="btn small danger">Clear signal log</button></div>
+    <ul id="sigLogList" class="journal-list"></ul>
     <h4>Journal entries</h4>
     <div class="journal-actions"><button id="journalExport" class="btn small">Export JSON</button> <button id="journalClear" class="btn small danger">Clear journal</button></div>
     <ul id="journalList" class="journal-list"></ul>
