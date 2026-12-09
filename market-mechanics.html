@@ -1,9 +1,36 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BTC Market Mechanics</title><style>
-*{box-sizing:border-box}body{margin:0;background:#0b1119;color:#e4ebf4;font:14px system-ui}main{max-width:1500px;margin:auto;padding:18px}h1{font-size:24px;margin:0}p,small{color:#9eacbe}header{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.charts{display:grid;grid-template-columns:1fr 1fr;gap:12px}.card{background:#141d29;border:1px solid #283548;border-radius:12px;padding:14px;margin:8px 0}.value{font-size:26px;font-weight:650}canvas{width:100%;height:270px;display:block}input,button{background:#202c3b;color:#fff;border:1px solid #455469;border-radius:6px;padding:8px}button{cursor:pointer}label{display:inline-block;margin:5px}#bar{height:10px;background:#ef4444;border-radius:5px;overflow:hidden}#buybar{height:100%;background:#22c55e;width:0}pre{white-space:pre-wrap} .up{color:#4ade80}.down{color:#f87171}@media(max-width:720px){.charts{grid-template-columns:1fr}.grid{grid-template-columns:1fr 1fr}main{padding:10px}}</style>
+*{box-sizing:border-box}body{margin:0;background:#0b1119;color:#e4ebf4;font:14px system-ui}main{max-width:1500px;margin:auto;padding:18px}h1{font-size:24px;margin:0}p,small{color:#9eacbe}header{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.charts{display:grid;grid-template-columns:1fr 1fr;gap:12px}.card{background:#141d29;border:1px solid #283548;border-radius:12px;padding:14px;margin:8px 0}.value{font-size:26px;font-weight:650}canvas{width:100%;height:270px;display:block}input,button{background:#202c3b;color:#fff;border:1px solid #455469;border-radius:6px;padding:8px}button{cursor:pointer}label{display:inline-block;margin:5px}#bar{height:10px;background:#ef4444;border-radius:5px;overflow:hidden}#buybar{height:100%;background:#22c55e;width:0}pre{white-space:pre-wrap} .up{color:#4ade80}.down{color:#f87171}@media(max-width:720px){.charts{grid-template-columns:1fr}.grid{grid-template-columns:1fr 1fr}main{padding:10px}}
+/* Keep the chart row visible without hiding data on smaller screens. */
+#structureWatch h2{font-size:clamp(19px,2.2vw,25px);line-height:1.15}
+#structureWatch button{font-size:12px;padding:6px 8px}
+#structureWatch p{margin:5px 0}
+#structureWatch .grid{gap:6px 12px}
+#structureWatch details{margin-top:5px;color:#9eacbe;font-size:12px}
+#structureWatch summary{cursor:pointer}
+#structureWatch #swReason{color:#dbe6f4}
+#swLevel,#swNext,#swInvalid{font-weight:650;font-variant-numeric:tabular-nums}
+#charts{align-items:start}
+#charts .card{min-width:0}
+#charts input[type=range]{width:clamp(64px,8vw,104px);padding:0}
+#charts label{margin:2px 0;white-space:nowrap}
+#charts small{display:block;line-height:1.35;margin-top:3px}
+@media(min-width:721px){
+ main{max-width:1720px;padding:11px 14px}
+ .summary-grid{grid-template-columns:minmax(120px,.65fr) minmax(280px,1.8fr) minmax(120px,.65fr);gap:8px;margin-top:4px}
+ .summary-grid>.card,#structureWatch,#charts>.card{padding:8px 10px;margin:4px 0}
+ .summary-grid .value{font-size:23px}
+ .summary-grid input,.summary-grid button,.summary-grid #targetMode{padding:4px 7px!important}
+ #charts{gap:8px}
+ #charts canvas{height:clamp(224px,38vh,390px)}
+}
+@media(min-width:1180px){#charts{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:480px){.summary-grid,#structureWatch .grid{grid-template-columns:minmax(0,1fr)}#charts canvas{height:248px}}
+</style>
 <main><header><div><h1>BTC Market Mechanics</h1><small>Coinbase BTC-USD · analysis only · no trade execution</small></div><span id="status" role="status">Connecting…</span><a style="color:#93c5fd" href="./">Original terminal</a></header>
-<div class="grid"><div class="card"><small>Spot price</small><div class="value" id="price">—</div></div><div class="card"><small>Price to beat · current 15m window</small><div style="margin:6px 0"><select id="targetMode" aria-label="Target source" style="background:#202c3b;color:white;padding:7px;border-radius:6px;width:100%"><option value="kalshi">Kalshi automatic</option><option value="poly">Polymarket global automatic</option><option value="manual">Manual</option></select></div><form id="strikeForm" style="display:flex;gap:6px;flex-wrap:wrap"><input id="strike" aria-label="Price to beat" type="number" min=".01" step=".01" required placeholder="Enter reference" style="flex:1;min-width:100px"><button type="submit">Apply</button><button type="button" id="clearStrike">Clear</button></form><small id="strikeStatus" role="status" style="display:block"></small><small id="distance">Spot difference —</small></div><div class="card"><small>Next UTC quarter-hour boundary</small><div class="value" id="clock">—</div><small>Quarter-hour clock · verify venue expiry</small></div></div>
-<section class="card" id="structureWatch"><header><div><small>LIVE STRUCTURE WATCH · 1-second observations</small><h2 id="swHeadline" style="margin:5px 0">Collecting data…</h2></div><button id="swReset" type="button">Reset observation</button></header><p id="swReason"></p><div class="grid"><div><small>Tracked level / zone</small><div id="swLevel">—</div></div><div><small>Next opposing pivot</small><div id="swNext">—</div></div><div><small>Hypothesis invalidation</small><div id="swInvalid">—</div></div></div><p id="swEvidence"></p><details><summary>Recent structure events</summary><div id="swLog"></div></details><small>Experimental educational rules, not validated entry/exit signals. A spot pivot is not a binary contract payoff or stop price.</small></section><div class="charts" id="charts"></div><section class="card" id="learnPanel"><header><div><h2 style="margin:0">Understand the market</h2><small>Live observations, not predictions. Price response matters more than any single number.</small></div><button id="learnToggle" type="button">Hide explanations</button></header><div id="learnBody"><div class="grid" id="learnStats"></div><div style="border-left:3px solid #00e5ff;padding:8px 12px;margin:10px 0;background:#101823"><b id="learnHeadline">Collecting market data…</b><p id="learnWhy"></p><small id="learnWatch"></small></div><div class="grid"><div><b>Executed trades</b><p>Buyers lift asks; sellers hit bids. Delta measures executed volume, not number of people.</p></div><div><b>Resting liquidity</b><p>Orders waiting in the book can absorb trades or disappear. Large orders are not guaranteed barriers.</p></div><div><b>Price response</b><p>Compare how far price moves with how much volume trades. Strong pressure with little movement may suggest absorption.</p></div></div><details><summary>Read the charts and terminology</summary><p><b>1m:</b> immediate reactions. <b>5m:</b> structure and persistence. <b>15m:</b> broader context. A wick through a level is not a confirmed break. A completed candle beyond a level is evidence, not proof of continuation.</p><p><b>RVOL:</b> last closed candle divided by average volume of its preceding 20 closed candles. 2× means twice that baseline. Candle color is not actual taker volume.</p><p><b>CVD:</b> accumulated aggressive buy minus sell volume since a continuous session began. Rising CVD can coexist with falling price. A reconnect or detected gap resets it.</p><p><b>Heatmap:</b> sampled nearest 20 bid/ask levels, not full exchange liquidity. Brighter means relatively larger displayed size. Resting orders may be canceled.</p><p><b>Support/resistance:</b> candidate levels from confirmed local pivots. Their labels are not guarantees, and a level may change role as price moves.</p><p><b>PTB:</b> venue target or manually applied reference. Coinbase spot is not the venue settlement index.</p></details><details><summary>Data quality and limitations</summary><div id="learnQuality"></div></details></div></section>
-<div class="grid"><div class="card"><small>Executed taker volume · rolling 60s</small><div id="flow" class="value">—</div><div id="bar"><div id="buybar"></div></div><p id="delta">Collecting trades…</p><small>Coinbase only; maker side inverted. Not resting orders.</small></div><div class="card"><small>Order book · top 20 price levels per side</small><div id="depth">—</div><p id="imbalance">—</p><small>Resting orders can be canceled.</small></div><div class="card"><small>Market explanation · rule-based</small><p id="explain">Waiting for completed candles and trades.</p><button id="copy">Copy market snapshot</button><small id="copyStatus"></small></div></div><p>Green: support · Red: resistance · Bright cyan: spot · Yellow: price to beat (PTB). Right-side labels are spaced apart; connector lines show their exact price. Levels are confirmed local pivots, not guaranteed barriers. Relative volume uses completed candles versus the preceding 20. No simulated market data is displayed.</p><section class="card"><h2>Market mechanics · advanced</h2><div class="grid"><div><small>Kraken BTC/USD · secondary spot</small><div class="value" id="krakenPrice">Connecting…</div><small id="krakenDiff">—</small></div><div><small>Coinbase session cumulative delta</small><div class="value" id="cvdValue">—</div><small>Resets on reconnect or missing trade ID</small></div><div><small>Coinbase trade delivery age</small><div class="value" id="feedAge">—</div><small>Exchange timestamp to local receipt; clock skew included</small></div></div><canvas id="cvdChart" style="height:130px"></canvas><h3>Resting liquidity history</h3><canvas id="heatChart" style="height:230px"></canvas><small>Sampled top 20 levels per side every five seconds; green bids, red asks, brighter = larger size. Not a full-depth or continuous feed. Orders can disappear.</small><p id="absorb">Collecting observations…</p></section><section class="card"><h2>ChatGPT data connection</h2><p>Private market history · sign in using your email code. Snapshots are saved every five seconds while this page is running and capture is enabled.</p><form id="mmLogin"><button type="submit">Email me a sign-in code</button></form><form id="mmVerify" style="margin-top:8px"><input id="mmOtp" autocomplete="one-time-code" inputmode="numeric" placeholder="Email code" required><button type="submit">Verify code</button></form><p><button id="mmCapture" disabled>Start private capture</button> <button id="mmLogout">Disconnect</button></p><small id="mmSync" role="status">Not connected</small></section></main>
+<div class="grid summary-grid"><div class="card"><small>Spot price</small><div class="value" id="price">—</div></div><div class="card"><small>Price to beat · current 15m window</small><div style="margin:6px 0"><select id="targetMode" aria-label="Target source" style="background:#202c3b;color:white;padding:7px;border-radius:6px;width:100%"><option value="kalshi">Kalshi automatic</option><option value="poly">Polymarket global automatic</option><option value="manual">Manual</option></select></div><form id="strikeForm" style="display:flex;gap:6px;flex-wrap:wrap"><input id="strike" aria-label="Price to beat" type="number" min=".01" step=".01" required placeholder="Enter reference" style="flex:1;min-width:100px"><button type="submit">Apply</button><button type="button" id="clearStrike">Clear</button></form><small id="strikeStatus" role="status" style="display:block"></small><small id="distance">Spot difference —</small></div><div class="card"><small>Next UTC quarter-hour boundary</small><div class="value" id="clock">—</div><small>Quarter-hour clock · verify venue expiry</small></div></div>
+<section class="card" id="structureWatch"><header><div><small>LIVE STRUCTURE WATCH · 1-second observations</small><h2 id="swHeadline" style="margin:5px 0">Collecting data…</h2></div><button id="swReset" type="button">Reset observation</button></header><p id="swReason"></p><div class="grid"><div><small>Tracked level / zone</small><div id="swLevel">—</div></div><div><small>Next opposing pivot</small><div id="swNext">—</div></div><div><small>Hypothesis invalidation</small><div id="swInvalid">—</div></div></div><details id="swEvents"><summary>Trade-flow evidence and recent events</summary><p id="swEvidence"></p><div id="swLog"></div><small>Educational observations, not validated entry or exit signals. A spot pivot is not a binary contract payoff or stop price.</small></details></section><div class="charts" id="charts"></div><section class="card" id="learnPanel"><header><div><h2 style="margin:0">Understand the market</h2><small>Live observations, not predictions. Price response matters more than any single number.</small></div><button id="learnToggle" type="button">Show explanations</button></header><div id="learnBody" hidden><div class="grid" id="learnStats"></div><div style="border-left:3px solid #00e5ff;padding:8px 12px;margin:10px 0;background:#101823"><b id="learnHeadline">Collecting market data…</b><p id="learnWhy"></p><small id="learnWatch"></small></div><div class="grid"><div><b>Executed trades</b><p>Buyers lift asks; sellers hit bids. Delta measures executed volume, not number of people.</p></div><div><b>Resting liquidity</b><p>Orders waiting in the book can absorb trades or disappear. Large orders are not guaranteed barriers.</p></div><div><b>Price response</b><p>Compare how far price moves with how much volume trades. Strong pressure with little movement may suggest absorption.</p></div></div><details><summary>Read the charts and terminology</summary><p><b>1m:</b> immediate reactions. <b>5m:</b> structure and persistence. <b>15m:</b> broader context. A wick through a level is not a confirmed break. A completed candle beyond a level is evidence, not proof of continuation.</p><p><b>RVOL:</b> last closed candle divided by average volume of its preceding 20 closed candles. 2× means twice that baseline. Candle color is not actual taker volume.</p><p><b>CVD:</b> accumulated aggressive buy minus sell volume since a continuous session began. Rising CVD can coexist with falling price. A reconnect or detected gap resets it.</p><p><b>Heatmap:</b> sampled nearest 20 bid/ask levels, not full exchange liquidity. Brighter means relatively larger displayed size. Resting orders may be canceled.</p><p><b>Support/resistance:</b> candidate levels from confirmed local pivots. Their labels are not guarantees, and a level may change role as price moves.</p><p><b>PTB:</b> venue target or manually applied reference. Coinbase spot is not the venue settlement index.</p></details><details><summary>Data quality and limitations</summary><div id="learnQuality"></div></details></div></section>
+<div class="grid"><div class="card"><small>Executed taker volume · rolling 60s</small><div id="flow" class="value">—</div><div id="bar"><div id="buybar"></div></div><p id="delta">Collecting trades…</p><small>Coinbase only; maker side inverted. Not resting orders.</small></div><div class="card"><small>Order book · top 20 price levels per side</small><div id="depth">—</div><p id="imbalance">—</p><small>Resting orders can be canceled.</small></div><div class="card"><small>Market explanation · rule-based</small><p id="explain">Waiting for completed candles and trades.</p><button id="copy">Copy market snapshot</button><small id="copyStatus"></small></div></div><p>Green: support · Red: resistance · Bright cyan: spot · Yellow: price to beat (PTB). Right-side labels are spaced apart; connector lines show their exact price. Levels are confirmed local pivots, not guaranteed barriers. Relative volume uses completed candles versus the preceding 20. No simulated market data is displayed.</p><section class="card"><h2>Market mechanics · advanced</h2><div class="grid"><div><small>Kraken BTC/USD · secondary spot</small><div class="value" id="krakenPrice">Connecting…</div><small id="krakenDiff">—</small></div><div><small>Coinbase session cumulative delta</small><div class="value" id="cvdValue">—</div><small>Resets on reconnect or missing trade ID</small></div><div><small>Coinbase trade delivery age</small><div class="value" id="feedAge">—</div><small>Exchange timestamp to local receipt; clock skew included</small></div></div><canvas id="cvdChart" style="height:130px"></canvas><h3>Resting liquidity history</h3><canvas id="heatChart" style="height:230px"></canvas><small>Sampled top 20 levels per side every five seconds; green bids, red asks, brighter = larger size. Not a full-depth or continuous feed. Orders can disappear.</small><p id="absorb">Collecting observations…</p></section><section class="card"><h2>ChatGPT data connection</h2><p>Snapshots stay private. Sign in with your existing account, then start capture. Capture runs only while this page is open and enabled.</p><form id="mmLogin"><input id="mmEmail" type="email" autocomplete="username" placeholder="Account email" required aria-label="Account email"><input id="mmPassword" type="password" autocomplete="current-password" placeholder="Password" required aria-label="Password"><button id="mmSignIn" type="submit">Sign in</button> <button id="mmReset" type="button">Send recovery email</button></form><details id="mmRecovery" hidden><summary>Set or change password</summary><form id="mmSetPassword"><input id="mmNewPassword" type="password" minlength="8" autocomplete="new-password" required placeholder="New password (at least 8 characters)" aria-label="New password"><button id="mmUpdate" type="submit">Save password</button></form></details><p><button id="mmCapture" disabled>Start private capture</button> <button id="mmLogout" hidden>Disconnect</button></p><small id="mmSync" role="status">Not connected</small></section></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
 <script>
 const $=id=>document.getElementById(id), money=n=>Number.isFinite(n)?n.toLocaleString('en-US',{style:'currency',currency:'USD'}):'—', frames=[1,5,15], data={}, info={}, views={}, trades=[];let spot=NaN,lastTrade=0,book=null,bookAt=0,flowStart=0,ws,historyAt=0,errors='', lastHistory=0;
 let appliedStrike=NaN, targetWindow=Math.floor(Date.now()/900000)*900000, targetSource='manual', targetRequest=0,targetBusy=false,targetLastPoll=0,targetEnd=targetWindow+900000;
@@ -13,28 +40,114 @@ function targetMessage(s){$('strikeStatus').textContent=s}
 function resetTarget(){targetRequest++;targetBusy=false;targetLastPoll=0;appliedStrike=NaN;targetSource=mode.value;targetWindow=Math.floor(Date.now()/900000)*900000;targetEnd=targetWindow+900000;$('strike').value='';targetMessage(mode.value==='manual'?'Enter target for this window.':'Waiting for '+mode.options[mode.selectedIndex].text+' target…')}
 function applyStrike(){let v=Number($('strike').value);if(!Number.isFinite(v)||v<=0){targetMessage('Enter a positive price.');return}resetTarget();appliedStrike=v;targetSource='manual override';$('strike').value=String(v);targetMessage('Manual override · '+money(v)+' · current window only');render()}
 $('strikeForm').onsubmit=e=>{e.preventDefault();applyStrike()};$('strike').oninput=()=>targetMessage('Press Enter or Apply for a manual override.');$('clearStrike').onclick=()=>{resetTarget();pollTarget();render()};mode.onchange=()=>{try{localStorage.setItem('mechanicsTargetMode',mode.value)}catch{}resetTarget();pollTarget();render()};
-async function targetJSON(url){let ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),7000);try{let res=await fetch(url,{signal:ctl.signal,cache:'no-store'});if(!res.ok)throw Error('HTTP '+res.status);return await res.json()}finally{clearTimeout(timer)}}
-async function pollTarget(){let win=Math.floor(Date.now()/900000)*900000;if(win!==targetWindow)resetTarget();if(mode.value==='manual'||targetSource==='manual override'||targetBusy||Date.now()-targetLastPoll<5000||Number.isFinite(appliedStrike))return;targetBusy=true;targetLastPoll=Date.now();let token=++targetRequest,platform=mode.value;
-try{let v, market;if(platform==='kalshi'){let j=await targetJSON('https://api.elections.kalshi.com/trade-api/v2/markets?series_ticker=KXBTC15M&status=open&limit=100');let ms=(j.markets||[]).filter(m=>Date.parse(m.close_time)===win+900000&&Date.parse(m.open_time)<=Date.now()&&Date.parse(m.open_time)>=win-60000);if(ms.length!==1)throw Error('Active window not uniquely matched');v=Number(ms[0].floor_strike);market=ms[0].ticker}else{let slug='btc-updown-15m-'+Math.floor(win/1000);let j=await targetJSON('https://gamma-api.polymarket.com/events/slug/'+slug);if(j.slug!==slug)throw Error('Window mismatch');v=Number(j.eventMetadata?.priceToBeat);market=slug}
-if(token!==targetRequest||win!==Math.floor(Date.now()/900000)*900000||mode.value!==platform)return;if(!Number.isFinite(v)||v<=0)throw Error('Target not published');appliedStrike=v;targetSource=platform;$('strike').value=String(v);targetMessage((platform==='kalshi'?'Kalshi':'Polymarket global')+' target · '+money(v)+' · '+market);render()
-}catch(e){if(token===targetRequest)targetMessage('Target unavailable — '+(e.message||'feed error')+'. Retrying; manual override available.')}finally{if(token===targetRequest)targetBusy=false}}
+// Only set to true after deploying and verifying the signed-in Supabase relay.
+const hasKalshiRelay = true;
+const marketWindowMs = 900000;
+let targetRetryMs = 5000;
+function positiveVenuePrice(x){
+  return (typeof x==='number'||(typeof x==='string'&&/^\d+(?:\.\d+)?$/.test(x)))&&Number.isFinite(Number(x))&&Number(x)>0?Number(x):NaN;
+}
+async function targetJSON(url, headers){
+  const ctl=new AbortController(), timer=setTimeout(()=>ctl.abort(),7000);
+  try {
+    const res=await fetch(url,{headers,signal:ctl.signal,cache:'no-store',credentials:'omit'});
+    if(!res.ok){
+      let detail='';
+      try{const j=await res.json();if(typeof j.error==='string')detail=j.error.slice(0,140)}catch{}
+      const err=Error(detail||'HTTP '+res.status);
+      err.status=res.status;
+      err.retryMs=(res.headers.get('Retry-After')!==null?Number(res.headers.get('Retry-After')):NaN)*1000;
+      throw err;
+    }
+    return await res.json();
+  } finally {clearTimeout(timer)}
+}
+async function readVenueTarget(platform, win){
+  if(platform==='kalshi'){
+    if(!hasKalshiRelay)throw Error('Kalshi blocks direct browser requests; use a manual strike for this window');
+    const token=(typeof mmSession==='undefined'?null:mmSession)?.access_token;
+    if(!token)throw Error('Sign in to the private data connection for automatic Kalshi targets, or enter the strike manually');
+    const j=await targetJSON(mmURL+'/functions/v1/btc-kalshi-strike',{
+      apikey:mmKey,Authorization:'Bearer '+token
+    });
+    if(j.series!=='KXBTC15M'||j.windowStart!==win||j.windowEnd!==win+marketWindowMs||
+      !/^KXBTC15M-[A-Z0-9]+-\d{2}$/.test(j.ticker||'')||j.index!=='CF Benchmarks BRTI')
+      throw Error('Kalshi contract window not verified');
+    return {value:positiveVenuePrice(j.strike),contract:j.ticker,label:'Kalshi · CF Benchmarks BRTI'};
+  }
+  const slug='btc-updown-15m-'+Math.floor(win/1000);
+  const j=await targetJSON('https://gamma-api.polymarket.com/events/slug/'+slug);
+  if(j.slug!==slug||Date.parse(j.startTime)!==win||Date.parse(j.endDate)!==win+marketWindowMs||
+    j.active!==true||j.closed!==false)throw Error('Polymarket contract window not verified');
+  return {value:positiveVenuePrice(j.eventMetadata?.priceToBeat),contract:slug,label:'Polymarket global · Chainlink'};
+}
+async function pollTarget(){
+  const win=Math.floor(Date.now()/marketWindowMs)*marketWindowMs;
+  if(win!==targetWindow){targetRetryMs=5000;resetTarget()}
+  if(mode.value==='manual'||targetSource==='manual override'||targetBusy||
+    Date.now()-targetLastPoll<targetRetryMs||Number.isFinite(appliedStrike))return;
+  targetBusy=true;targetLastPoll=Date.now();
+  const token=++targetRequest,platform=mode.value;
+  const isCurrent=()=>token===targetRequest&&win===Math.floor(Date.now()/marketWindowMs)*marketWindowMs&&mode.value===platform;
+  try{
+    const {value,contract,label}=await readVenueTarget(platform,win);
+    if(!isCurrent())return;
+    if(!Number.isFinite(value))throw Error('Venue has not published this opening strike');
+    appliedStrike=value;targetSource=platform;$('strike').value=String(value);
+    targetMessage(label+' · official opening strike '+money(value)+' · '+contract);render();
+  }catch(e){
+    if(isCurrent()){
+      targetRetryMs=e.status===429?Math.min(120000,Math.max(30000,e.retryMs||0)):e.status>=500||e.name==='AbortError'||e instanceof TypeError?15000:5000;
+      targetMessage('Target unavailable: '+(e.name==='AbortError'?'Venue request timed out':e instanceof TypeError?'Venue request blocked or offline':e.message||'Venue feed error')+'. Manual entry available.');
+    }
+  }finally{if(token===targetRequest)targetBusy=false}
+}
+
 resetTarget();
 for(const f of frames){let card=document.createElement('section');card.className='card';card.innerHTML='<header><b>'+f+'m · '+({1:'Price action',5:'Structure',15:'Context'}[f])+'</b><label>Bars <input type="range" min="20" max="120" value="60" id="z'+f+'"></label></header><canvas id="c'+f+'"></canvas><small id="m'+f+'">Loading candles…</small>'; $('charts').append(card);views[f]=60;$('z'+f).oninput=e=>{views[f]=+e.target.value;draw(f)}}
 function pivots(a){let hi=[],lo=[];for(let i=2;i<a.length-2;i++){let w=a.slice(i-2,i+3);if(w.every(x=>x===a[i]||a[i].h>x.h))hi.push(a[i].h);if(w.every(x=>x===a[i]||a[i].l<x.l))lo.push(a[i].l)}return{hi,lo}}
-function metrics(f){let a=(data[f]||[]).filter(c=>c.t+f*60<=Date.now()/1000);if(a.length<21)return null;let p=pivots(a),h=p.hi.slice(-2),l=p.lo.slice(-2),trend=h.length===2&&l.length===2?(h[1]>h[0]&&l[1]>l[0]?'Higher highs / higher lows':h[1]<h[0]&&l[1]<l[0]?'Lower highs / lower lows':'Mixed / consolidation'):'Insufficient pivots',last=a.at(-1),avg=a.slice(-21,-1).reduce((s,c)=>s+c.v,0)/20,ref=Number.isFinite(spot)?spot:last.c;return{trend,rv:avg?last.v/avg:null,s:[...new Set([...p.lo,...p.hi].filter(x=>x<ref))].sort((a,b)=>b-a).slice(0,3),r:[...new Set([...p.lo,...p.hi].filter(x=>x>ref))].sort((a,b)=>a-b).slice(0,3),last:last.c}}
+function closedCandles(f){return (data[f]||[]).filter(c=>c.final===true)}
+function relativeVolume(a,f,seenAt,now=Date.now()){
+ const step=f*60,target=Math.floor(now/1000/step)*step-step;
+ if(!seenAt)return {rv:null,rvStatus:'waiting for candles'};
+ if(now-seenAt>45000)return {rv:null,rvStatus:'candle data stale'};
+ if(a.at(-1)?.t!==target)return {rv:null,rvStatus:'latest close pending'};
+ const sample=a.slice(-21);
+ if(sample.length!==21||sample.some((c,i)=>c.t!==target-(20-i)*step||!Number.isFinite(c.v)||c.v<0))return {rv:null,rvStatus:'incomplete volume history'};
+ const baseline=sample.slice(0,20).reduce((sum,c)=>sum+c.v,0)/20;
+ if(!Number.isFinite(baseline)||baseline<=0)return {rv:null,rvStatus:'no usable volume baseline'};
+ return {rv:sample[20].v/baseline,rvStatus:'verified closed volume',rvAt:target+step};
+}
+function rvText(m){return m?.rv==null?(m?.rvStatus||'waiting for candles'):(m.rv>0&&m.rv<.005?'<0.01×':m.rv.toFixed(2)+'×')}
+function metrics(f){let a=closedCandles(f);if(a.length<21)return null;let p=pivots(a),h=p.hi.slice(-2),l=p.lo.slice(-2),trend=h.length===2&&l.length===2?(h[1]>h[0]&&l[1]>l[0]?'Higher highs / higher lows':h[1]<h[0]&&l[1]<l[0]?'Lower highs / lower lows':'Mixed / consolidation'):'Insufficient pivots',last=a.at(-1),ref=Number.isFinite(spot)?spot:last.c;return{trend,...relativeVolume(a,f,historyAt),s:[...new Set([...p.lo,...p.hi].filter(x=>x<ref))].sort((a,b)=>b-a).slice(0,3),r:[...new Set([...p.lo,...p.hi].filter(x=>x>ref))].sort((a,b)=>a-b).slice(0,3),last:last.c}}
 function draw(f){
  let cv=$('c'+f),a=(data[f]||[]).slice(-views[f]);if(!a.length)return;
  let rect=cv.getBoundingClientRect(),d=devicePixelRatio||1,w=rect.width,h=rect.height;if(w<100||h<100)return;
  cv.width=w*d;cv.height=h*d;let ctx=cv.getContext('2d');ctx.scale(d,d);
  let gutter=Math.min(132,Math.max(96,w*.32)),pw=w-gutter,ph=h-58,top=8,bottom=top+ph;
  let low=Math.min(...a.map(c=>c.l)),high=Math.max(...a.map(c=>c.h)),pad=(high-low||1)*.08;low-=pad;high+=pad;
- let y=v=>top+(high-v)/(high-low)*ph,dx=pw/a.length,maxv=Math.max(1,...a.map(c=>c.v));
+ let y=v=>top+(high-v)/(high-low)*ph,dx=pw/a.length,maxv=Math.max(1,...a.map(c=>Number.isFinite(c.v)?c.v:0));
  ctx.font='10px system-ui';
  for(let i=0;i<5;i++){let v=high-(high-low)*i/4;ctx.strokeStyle='#293548';ctx.beginPath();ctx.moveTo(0,y(v));ctx.lineTo(pw,y(v));ctx.stroke();ctx.fillStyle='#8290a2';ctx.fillText(v.toFixed(0),3,y(v)+11)}
- a.forEach((c,i)=>{let x=(i+.5)*dx;ctx.fillStyle=ctx.strokeStyle=c.c>=c.o?'#22c55e':'#ef4444';ctx.beginPath();ctx.moveTo(x,y(c.h));ctx.lineTo(x,y(c.l));ctx.stroke();ctx.fillRect(x-dx*.32,Math.min(y(c.o),y(c.c)),dx*.64,Math.max(1,Math.abs(y(c.o)-y(c.c))));ctx.globalAlpha=.6;ctx.fillRect(x-dx*.32,h-5-40*c.v/maxv,dx*.64,40*c.v/maxv);ctx.globalAlpha=1});
+  // The tinted band is the fixed 1m structure zone, not a liquidity heatmap.
+  const active=typeof swCurrent!=='undefined'?swCurrent:null;
+  if(f===1&&active?.stage!=='invalid'&&Number.isFinite(active?.level)&&Date.now()-lastTrade<15000){
+    const bandLow=Math.max(low,active.level-active.zone),bandHigh=Math.min(high,active.level+active.zone);
+    if(bandHigh>=bandLow){
+      const support=active.kind==='support';
+      ctx.fillStyle=support?'rgba(34,197,94,.14)':'rgba(239,68,68,.14)';
+      ctx.fillRect(0,y(bandHigh),pw,Math.max(1,y(bandLow)-y(bandHigh)));
+      ctx.strokeStyle=support?'#4ade80':'#f87171';ctx.setLineDash([4,4]);
+      for(const edge of [active.level-active.zone,active.level+active.zone]){
+        if(edge>=low&&edge<=high){ctx.beginPath();ctx.moveTo(0,y(edge));ctx.lineTo(pw,y(edge));ctx.stroke()}
+      }
+      ctx.setLineDash([]);
+    }
+  }
+  a.forEach((c,i)=>{let x=(i+.5)*dx;ctx.fillStyle=ctx.strokeStyle=c.c>=c.o?'#22c55e':'#ef4444';ctx.beginPath();ctx.moveTo(x,y(c.h));ctx.lineTo(x,y(c.l));ctx.stroke();ctx.fillRect(x-dx*.32,Math.min(y(c.o),y(c.c)),dx*.64,Math.max(1,Math.abs(y(c.o)-y(c.c))));if(Number.isFinite(c.v)){ctx.globalAlpha=.6;ctx.fillRect(x-dx*.32,h-5-40*c.v/maxv,dx*.64,40*c.v/maxv);ctx.globalAlpha=1}});
  let m=info[f]=metrics(f),labels=[];
  function line(v,color,label,dash){if(!Number.isFinite(v)||v<low||v>high)return;let yy=y(v);ctx.strokeStyle=color;ctx.lineWidth=label==='BTC'?3:label==='PTB'?2:1;ctx.setLineDash(dash?(label==='PTB'?[10,6]:[3,2]):[]);if(label==='BTC'){ctx.shadowColor=color;ctx.shadowBlur=5};ctx.beginPath();ctx.moveTo(0,yy);ctx.lineTo(pw,yy);ctx.stroke();ctx.shadowBlur=0;ctx.lineWidth=1;ctx.setLineDash([]);labels.push({v,color,label,yy})}
- if(m){m.s.forEach((v,i)=>line(v,'#22c55e','S'+(i+1)));m.r.forEach((v,i)=>line(v,'#ef4444','R'+(i+1)));$('m'+f).textContent=m.trend+' · closed RVOL '+(m.rv==null?'—':m.rv.toFixed(2)+'×')+' · S1 '+money(m.s[0])+' · R1 '+money(m.r[0])}
+ if(m){m.s.forEach((v,i)=>line(v,'#22c55e','S'+(i+1)));m.r.forEach((v,i)=>line(v,'#ef4444','R'+(i+1)));$('m'+f).textContent=m.trend+' · closed RVOL '+rvText(m)+' · S1 '+money(m.s[0])+' · R1 '+money(m.r[0])}else $('m'+f).textContent='Closed RVOL · insufficient candle history';
  line(strike(),'#eab308','PTB',true);line(spot,'#00e5ff','BTC',false);if(Number.isFinite(spot)&&Number.isFinite(strike())&&Math.abs(y(spot)-y(strike()))<4&&strike()>=low&&strike()<=high){ctx.strokeStyle='#eab308';ctx.lineWidth=2;ctx.setLineDash([8,8]);ctx.beginPath();ctx.moveTo(0,y(strike()));ctx.lineTo(pw,y(strike()));ctx.stroke();ctx.setLineDash([]);ctx.lineWidth=1}
  // Keep every price line at its true coordinate. Only move the labels.
  labels.sort((a,b)=>a.yy-b.yy||(a.label==='PTB'?-1:b.label==='PTB'?1:0));
@@ -45,12 +158,36 @@ function draw(f){
  for(const l of labels){let bx=pw+12,bw=gutter-15,bh=Math.min(19,spacing-3);ctx.strokeStyle=l.color;ctx.globalAlpha=.8;ctx.beginPath();ctx.moveTo(pw-2,l.yy);ctx.lineTo(pw+4,l.yy);ctx.lineTo(bx,l.ly);ctx.stroke();ctx.globalAlpha=1;ctx.fillStyle=l.label==='BTC'?'#00e5ff':l.label==='PTB'?'#eab308':'#202c3b';ctx.fillRect(bx,l.ly-bh/2,bw,bh);ctx.strokeStyle=l.color;ctx.strokeRect(bx+.5,l.ly-bh/2+.5,bw-1,bh-1);ctx.fillStyle=(l.label==='PTB'||l.label==='BTC')?'#10151d':l.color;ctx.font='bold '+(gutter<113?10:11)+'px system-ui';ctx.textBaseline='middle';ctx.fillText(l.label+' '+l.v.toFixed(2),bx+4,l.ly,bw-8)}
  ctx.textBaseline='alphabetic';
 }
-async function refresh(){try{let results=await Promise.all(frames.map(async f=>{let r=await fetch('https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity='+f*60);if(!r.ok)throw Error('Candles HTTP '+r.status);let raw=await r.json();if(!Array.isArray(raw)||!raw.length)throw Error('No candles');return raw.map(([t,l,h,o,c,v])=>({t,l,h,o,c,v})).sort((a,b)=>a.t-b.t)}));frames.forEach((f,i)=>data[f]=results[i]);historyAt=Date.now();errors='';render()}catch(e){errors=e.message}}
+let candleRefreshBusy=false;
+async function refresh(){
+ if(candleRefreshBusy)return;candleRefreshBusy=true;
+ try{
+  const results=await Promise.all(frames.map(async f=>{
+   const requested=Date.now(),step=f*60;
+   const r=await fetch('https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity='+step,{cache:'no-store',signal:AbortSignal.timeout(7000)});
+   if(!r.ok)throw Error('Candles HTTP '+r.status);
+   const raw=await r.json();if(!Array.isArray(raw)||!raw.length)throw Error('No candles');
+   const rows=new Map();for(const row of raw){
+    if(!Array.isArray(row)||row.length<6)continue;
+    const [t,l,h,o,c,v]=row;
+    if(![t,l,h,o,c].every(Number.isFinite)||t%step!==0)continue;
+    rows.set(t,{t,l,h,o,c,v:Number.isFinite(v)&&v>=0?v:null,final:(t+step)*1000+1000<=requested});
+   }
+   if(!rows.size)throw Error('No valid candles');return [...rows.values()].sort((a,b)=>a.t-b.t);
+  }));frames.forEach((f,i)=>{
+   const prior=data[f]?.at(-1),next=results[i],last=next.at(-1);
+   if(prior&&!prior.final&&prior.t>=last.t){
+    if(prior.t>last.t)next.push(prior);
+    else if(!last.final){last.h=Math.max(last.h,prior.h);last.l=Math.min(last.l,prior.l);last.c=prior.c;}
+   }data[f]=next;
+  });historyAt=Date.now();errors='';render();
+ }catch(e){errors=e.message}finally{candleRefreshBusy=false}
+}
 async function depth(){try{let r=await fetch('https://api.exchange.coinbase.com/products/BTC-USD/book?level=2');if(!r.ok)throw Error();let j=await r.json();let sum=a=>a.slice(0,20).reduce((s,x)=>s+Number(x[1]),0);book={bid:sum(j.bids),ask:sum(j.asks)};bookAt=Date.now();recordBook(j)}catch{}}
-function connect(){ws=new WebSocket('wss://ws-feed.exchange.coinbase.com');ws.onopen=()=>{flowStart=Date.now();trades.length=0;resetFlow();ws.send(JSON.stringify({type:'subscribe',product_ids:['BTC-USD'],channels:['matches','heartbeat']}))};ws.onmessage=e=>{let m=JSON.parse(e.data);if(m.type!=='match')return;let t=Date.parse(m.time),q=Number(m.size),p=Number(m.price);if(!Number.isFinite(t)||!Number.isFinite(q)||!Number.isFinite(p)||!['buy','sell'].includes(m.side))return;if(Number.isFinite(Number(m.trade_id))&&lastId!==null&&Number(m.trade_id)<=lastId)return;spot=p;lastTrade=t;recordFlow(m,t,q,p);trades.push({t,q,buy:m.side==='sell'});for(let f of frames){let a=data[f];if(!a?.length)continue;let bucket=Math.floor(t/1000/(f*60))*f*60,c=a.at(-1);if(bucket===c.t){c.h=Math.max(c.h,p);c.l=Math.min(c.l,p);c.c=p;/* REST volume is authoritative to avoid duplicate volume */}else if(bucket>c.t){a.push({t:bucket,o:p,h:p,l:p,c:p,v:0})}}};ws.onclose=()=>{flowStart=0;lastTrade=0;trades.length=0;resetFlow();setTimeout(connect,3000)};ws.onerror=()=>ws.close()}
+function connect(){ws=new WebSocket('wss://ws-feed.exchange.coinbase.com');ws.onopen=()=>{flowStart=Date.now();trades.length=0;resetFlow();ws.send(JSON.stringify({type:'subscribe',product_ids:['BTC-USD'],channels:['matches','heartbeat']}))};ws.onmessage=e=>{let m=JSON.parse(e.data);if(m.type!=='match')return;let t=Date.parse(m.time),q=Number(m.size),p=Number(m.price);if(!Number.isFinite(t)||!Number.isFinite(q)||!Number.isFinite(p)||!['buy','sell'].includes(m.side))return;if(Number.isFinite(Number(m.trade_id))&&lastId!==null&&Number(m.trade_id)<=lastId)return;spot=p;lastTrade=t;recordFlow(m,t,q,p);trades.push({t,q,buy:m.side==='sell'});for(let f of frames){let a=data[f];if(!a?.length)continue;let bucket=Math.floor(t/1000/(f*60))*f*60,c=a.at(-1);if(bucket===c.t&&!c.final){c.h=Math.max(c.h,p);c.l=Math.min(c.l,p);c.c=p;/* REST volume is authoritative to avoid duplicate volume */}else if(bucket>c.t){a.push({t:bucket,o:p,h:p,l:p,c:p,v:null,final:false})}}};ws.onclose=()=>{flowStart=0;lastTrade=0;trades.length=0;resetFlow();setTimeout(connect,3000)};ws.onerror=()=>ws.close()}
 function snapshot(){let now=Date.now(),b=0,s=0;while(trades.length&&trades[0].t<now-60000)trades.shift();for(let x of trades)x.buy?b+=x.q:s+=x.q;return{source:'Coinbase BTC-USD',timestamp:new Date(now).toISOString(),spot:Number.isFinite(spot)&&now-lastTrade<15000?spot:null,tradeAgeSeconds:lastTrade?(now-lastTrade)/1000:null,historyAgeSeconds:historyAt?(now-historyAt)/1000:null,strike:Number.isFinite(strike())?strike():null,targetSource,targetWindow:new Date(targetWindow).toISOString(),flow:{buyBTC:b,sellBTC:s,coverageSeconds:flowStart?Math.min(60,(now-flowStart)/1000):0},book:now-bookAt<15000?book:null,timeframes:info}}
-function render(){pollTarget();let now=Date.now(),x=snapshot(),fresh=x.spot!==null,flowOk=fresh&&x.flow.coverageSeconds>=60,tot=x.flow.buyBTC+x.flow.sellBTC;$('status').textContent=(fresh?'Live trades':'Trade feed stale / connecting')+' · '+(historyAt?'candles '+Math.round((now-historyAt)/1000)+'s old':'no candles')+(errors?' · '+errors:'');$('price').textContent=fresh?money(spot):'—';$('distance').textContent=fresh&&Number.isFinite(strike())?'Spot difference '+(spot-strike()).toFixed(2):'Spot difference —';let sec=900-Math.floor(now/1000)%900;$('clock').textContent=Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');frames.forEach(draw);$('flow').textContent=flowOk&&tot?Math.round(100*x.flow.buyBTC/tot)+'% buy':'Collecting / stale';$('buybar').style.width=flowOk&&tot?100*x.flow.buyBTC/tot+'%':'0';$('delta').textContent=flowOk?'Delta '+(x.flow.buyBTC-x.flow.sellBTC).toFixed(3)+' BTC · '+tot.toFixed(3)+' BTC total':'Requires 60 seconds of live coverage';$('depth').textContent=x.book?'Bids '+x.book.bid.toFixed(3)+' BTC / asks '+x.book.ask.toFixed(3)+' BTC':'Unavailable / stale';$('imbalance').textContent=x.book?'Bid share '+(100*x.book.bid/(x.book.bid+x.book.ask)).toFixed(1)+'%':'—';let m=info[5];$('explain').textContent=!fresh||!m||now-historyAt>45000?'Waiting for fresh market data.':m.trend+'. Closed 5m volume '+(m.rv==null?'unavailable':m.rv.toFixed(2)+'× baseline')+'. '+(flowOk&&tot?(x.flow.buyBTC>x.flow.sellBTC?'More aggressive buying':'More aggressive selling')+' in the last minute. ':'Trade flow not ready. ')+'Nearest support '+money(m.s[0])+', resistance '+money(m.r[0])+'. Observe price response; flow is not a forecast.'}
-$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(JSON.stringify(snapshot(),null,2));$('copyStatus').textContent=' Copied'}catch{$('copyStatus').textContent=' Clipboard unavailable'}};refresh();depth();connect();setInterval(refresh,30000);setInterval(depth,5000);setInterval(render,1000);window.addEventListener('resize',render);
+function render(){pollTarget();let now=Date.now(),x=snapshot(),fresh=x.spot!==null,flowOk=fresh&&x.flow.coverageSeconds>=60,tot=x.flow.buyBTC+x.flow.sellBTC;$('status').textContent=(fresh?'Live trades':'Trade feed stale / connecting')+' · '+(historyAt?'candles '+Math.round((now-historyAt)/1000)+'s old':'no candles')+(errors?' · '+errors:'');$('price').textContent=fresh?money(spot):'—';$('distance').textContent=fresh&&Number.isFinite(strike())?'Spot difference '+(spot-strike()).toFixed(2):'Spot difference —';let sec=900-Math.floor(now/1000)%900;$('clock').textContent=Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');frames.forEach(draw);$('flow').textContent=flowOk&&tot?Math.round(100*x.flow.buyBTC/tot)+'% buy':'Collecting / stale';$('buybar').style.width=flowOk&&tot?100*x.flow.buyBTC/tot+'%':'0';$('delta').textContent=flowOk?'Delta '+(x.flow.buyBTC-x.flow.sellBTC).toFixed(3)+' BTC · '+tot.toFixed(3)+' BTC total':'Requires 60 seconds of live coverage';$('depth').textContent=x.book?'Bids '+x.book.bid.toFixed(3)+' BTC / asks '+x.book.ask.toFixed(3)+' BTC':'Unavailable / stale';$('imbalance').textContent=x.book?'Bid share '+(100*x.book.bid/(x.book.bid+x.book.ask)).toFixed(1)+'%':'—';let m=info[5];$('explain').textContent=!fresh||!m||now-historyAt>45000?'Waiting for fresh market data.':m.trend+'. Closed 5m volume '+rvText(m)+(m.rv==null?'':' baseline')+'. '+(flowOk&&tot?(x.flow.buyBTC>x.flow.sellBTC?'More aggressive buying':'More aggressive selling')+' in the last minute. ':'Trade flow not ready. ')+'Nearest support '+money(m.s[0])+', resistance '+money(m.r[0])+'. Observe price response; flow is not a forecast.'}
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(JSON.stringify(snapshot(),null,2));$('copyStatus').textContent=' Copied'}catch{$('copyStatus').textContent=' Clipboard unavailable'}};refresh();depth();connect();setInterval(refresh,10000);setInterval(depth,5000);setInterval(render,1000);window.addEventListener('resize',render);
 
 let cumulative=0,cvd=[],lastId=null,delivery=NaN,kraken=NaN,krakenAt=0,heat=[],ks;
 function resetFlow(){cumulative=0;cvd=[];lastId=null;delivery=NaN}
@@ -64,25 +201,78 @@ plot('heatChart',(ctx,w,h)=>{let all=heat.flatMap(x=>x.a);if(!all.length)return;
 let z=cvd.filter(x=>x.t>=now-60000),a=z[0],b=z.at(-1);$('absorb').textContent='Absorption observation: '+(!fresh||!a||!b||b.t-a.t<50000?'collecting continuous trade history.':Math.abs(b.p-a.p)<=Math.max(1,a.p*.0001)&&Math.abs(b.v-a.v)>=.5?(b.v>a.v?'Positive':'Negative')+' delta with little net price movement; possible absorption or two-sided liquidity. Not confirmed.':'No low-displacement/high-delta flag under the current heuristic.')}
 krakenConnect();setInterval(advanced,1000);
 
-const mmURL='https://shnnefxhunroluelghbv.supabase.co',mmKey='sb_publishable_RoFhq3z2j5rJQjUUrTEIkg_Gm4fkaG4',mmEmail='zoraeater22@gmail.com';
-let mmSession=null,mmEnabled=false,mmBusy=false,mmSaved=0;
+const mmURL='https://shnnefxhunroluelghbv.supabase.co',mmKey='sb_publishable_RoFhq3z2j5rJQjUUrTEIkg_Gm4fkaG4';
+const mmRedirect='https://moneyvault5.github.io/crypto-signal-terminal/market-mechanics.html';
+let mmSession=null,mmEnabled=false,mmBusy=false,mmSaved=0,mmPending=false,mmCooldown=0;
+const mmForm=$('mmLogin'),mmRecovery=$('mmRecovery'),mmCapture=$('mmCapture'),mmLogout=$('mmLogout');
+const mmClient=window.supabase?.createClient(mmURL,mmKey,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storageKey:'btc-mechanics-auth-v2'},global:{fetch:(input,init={})=>fetch(input,{...init,signal:init.signal?AbortSignal.any([init.signal,AbortSignal.timeout(12000)]):AbortSignal.timeout(12000)})}});
 function mmStatus(s){$('mmSync').textContent=s}
-async function mmRequest(path,body,token){let ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),10000);try{let headers={apikey:mmKey,'Content-Type':'application/json'};if(token)headers.Authorization='Bearer '+token;if(path.startsWith('/rest/'))headers.Prefer='return=minimal';let res=await fetch(mmURL+path,{method:'POST',headers,body:JSON.stringify(body),signal:ctl.signal});let raw=await res.text();if(!res.ok)throw Error('HTTP '+res.status);return raw?JSON.parse(raw):null}finally{clearTimeout(timer)}}
-$('mmLogin').onsubmit=async e=>{e.preventDefault();try{await mmRequest('/auth/v1/otp?redirect_to='+encodeURIComponent(location.origin+location.pathname),{email:mmEmail,create_user:true});mmStatus('Check zoraeater22@gmail.com for your sign-in code or link.')}catch(e){mmStatus('Sign-in request failed: '+e.message)}};
-$('mmVerify').onsubmit=async e=>{e.preventDefault();try{mmSession=await mmRequest('/auth/v1/verify',{email:mmEmail,token:$('mmOtp').value.trim(),type:'email'});if(!mmSession?.access_token)throw Error('No session');$('mmOtp').value='';$('mmCapture').disabled=false;mmStatus('Signed in. Click Start private capture.')}catch(e){mmStatus('Verification failed: '+e.message)}};
-$('mmCapture').onclick=()=>{mmEnabled=!mmEnabled;$('mmCapture').textContent=mmEnabled?'Pause capture':'Start private capture';mmStatus(mmEnabled?'Capture enabled; waiting for fresh data.':'Capture paused');if(mmEnabled)mmSave()};
-$('mmLogout').onclick=()=>{mmEnabled=false;mmSession=null;$('mmCapture').disabled=true;$('mmCapture').textContent='Start private capture';mmStatus('Disconnected; saved history retained.')};
-async function mmSave(){if(!mmEnabled||!mmSession||mmBusy||Date.now()-mmSaved<5000)return;let s=snapshot();if(s.spot==null||s.historyAgeSeconds==null||s.historyAgeSeconds>45){mmStatus('Capture waiting for fresh market data.');return}mmBusy=true;try{if(mmSession.expires_at&&mmSession.expires_at*1000-Date.now()<60000){mmSession=await mmRequest('/auth/v1/token?grant_type=refresh_token',{refresh_token:mmSession.refresh_token})}s.structureObservation=typeof swCurrent!=='undefined'?swCurrent:null;s.learningObservation=typeof lastLesson!=='undefined'?lastLesson:null;s.cumulativeDeltaBTC=typeof cumulative==='number'&&s.flow.coverageSeconds>0?cumulative:null;s.krakenSpot=typeof krakenAt==='number'&&Date.now()-krakenAt<15000?kraken:null;s.deliveryAgeMs=typeof delivery==='number'&&Number.isFinite(delivery)?delivery:null;s.liquidityLevels=typeof heat!=='undefined'&&heat.length&&Date.now()-heat.at(-1).t<15000?heat.at(-1).a:null;await mmRequest('/rest/v1/btc_mechanics_snapshots',{payload:s},mmSession.access_token);mmSaved=Date.now();mmStatus('Saved · '+new Date(mmSaved).toLocaleTimeString()+' · private market history')}catch(e){mmStatus('Capture error: '+e.message+'; chart feed unaffected');if(/HTTP 40[13]/.test(e.message)){mmEnabled=false;$('mmCapture').textContent='Start private capture'}}finally{mmBusy=false}}
-setInterval(mmSave,5000);function mmAcceptLink(){let params=new URLSearchParams(location.hash.slice(1));let token=params.get('access_token'),refresh=params.get('refresh_token');if(!token||!refresh)return;mmSession={access_token:token,refresh_token:refresh,expires_at:Number(params.get('expires_at'))||Math.floor(Date.now()/1000)+Number(params.get('expires_in')||3600)};history.replaceState(null,'',location.pathname+location.search);$('mmCapture').disabled=false;mmStatus('Signed in by email link. Click Start private capture.')}mmAcceptLink();
+function mmPause(){mmEnabled=false;mmCapture.textContent='Start private capture';}
+function mmSetSession(session){mmSession=session;mmCapture.disabled=!session;mmLogout.hidden=!session;mmForm.hidden=!!session;mmRecovery.hidden=!session; if(!session)mmPause();}
+function mmError(error){let s=String(error?.message||'Request failed');return s.replace(/https?:\/\/[^\s]+/g,'[link]').slice(0,180)}
+async function mmAction(button,run){if(!mmClient||mmPending)return;mmPending=true;button.disabled=true;try{await run()}catch(e){mmStatus(mmError(e));}finally{mmPending=false;button.disabled=false;}}
+if(mmClient){
+ mmClient.auth.onAuthStateChange((event,session)=>{
+  mmSetSession(session);
+  if(event==='PASSWORD_RECOVERY'){mmPause();mmRecovery.open=true;mmStatus('Recovery link accepted. Set a new password below, or disconnect.');}
+  else if(event==='SIGNED_OUT')mmStatus('Disconnected. Saved history is retained.');
+  else if(event==='INITIAL_SESSION'||event==='SIGNED_IN'){if(!mmEnabled)mmStatus(session?'Signed in. Start private capture when ready.':'Not connected');}
+ });
+ mmClient.auth.initialize().then(({error})=>{if(error)mmStatus('Email link could not sign in: '+mmError(error)+' Use your password or request a new recovery email when ready.');}).catch(()=>mmStatus('Could not initialize private login.'));
+}else{mmStatus('Private login library did not load. Market feed is unaffected.');mmForm.querySelectorAll('button').forEach(b=>b.disabled=true);}
+mmForm.onsubmit=e=>{e.preventDefault();mmAction($('mmSignIn'),async()=>{
+ const password=$('mmPassword');let value=password.value;password.value='';
+ const {error}=await mmClient.auth.signInWithPassword({email:$('mmEmail').value.trim(),password:value});value='';
+ if(error)throw Error('Sign-in failed: '+mmError(error));
+});};
+$('mmReset').onclick=()=>mmAction($('mmReset'),async()=>{
+ const email=$('mmEmail');if(!email.reportValidity())return;
+ if(Date.now()<mmCooldown){mmStatus('Recovery was just requested. Check your inbox before trying again.');return;}
+ mmCooldown=Date.now()+60000;
+ const {error}=await mmClient.auth.resetPasswordForEmail(email.value.trim(),{redirectTo:mmRedirect});
+ if(error)throw Error(error.status===429?'Email rate limit is still active. Wait before requesting another email.':'Could not request recovery: '+mmError(error));
+ mmStatus('If the account is eligible, a recovery link will arrive by email. This does not change your password.');
+});
+$('mmSetPassword').onsubmit=e=>{e.preventDefault();mmAction($('mmUpdate'),async()=>{
+ if(!mmSession)return;
+ const input=$('mmNewPassword');let password=input.value;input.value='';
+ const {error}=await mmClient.auth.updateUser({password});password='';
+ if(error)throw Error('Password not updated: '+mmError(error));
+ mmRecovery.open=false;mmStatus('Password updated. You can sign in with it next time.');
+});};
+mmCapture.onclick=()=>{if(!mmSession)return;if(mmEnabled){mmPause();mmStatus('Capture paused.');}else{mmEnabled=true;mmCapture.textContent='Pause capture';mmStatus('Capture enabled; waiting for fresh data.');mmSave();}};
+mmLogout.onclick=()=>mmAction(mmLogout,async()=>{mmPause();const {error}=await mmClient.auth.signOut({scope:'local'});if(error)throw Error('Could not disconnect: '+mmError(error));mmSetSession(null);mmStatus('Disconnected. Saved history is retained.');});
+async function mmSave(){
+ if(!mmEnabled||!mmSession||mmBusy||Date.now()-mmSaved<4800)return;
+ const s=snapshot();
+ if(s.spot==null||s.historyAgeSeconds==null||s.historyAgeSeconds>45){mmStatus('Capture waiting for fresh market data.');return;}
+ mmBusy=true;
+ try{
+  s.structureObservation=typeof swCurrent!=='undefined'?swCurrent:null;
+  s.learningObservation=typeof lastLesson!=='undefined'?lastLesson:null;
+  s.cumulativeDeltaBTC=typeof cumulative==='number'&&s.flow.coverageSeconds>0?cumulative:null;
+  s.krakenSpot=typeof krakenAt==='number'&&Date.now()-krakenAt<15000?kraken:null;
+  s.deliveryAgeMs=typeof delivery==='number'&&Number.isFinite(delivery)?delivery:null;
+  s.liquidityLevels=typeof heat!=='undefined'&&heat.length&&Date.now()-heat.at(-1).t<15000?heat.at(-1).a:null;
+  const {error,status}=await mmClient.from('btc_mechanics_snapshots').insert({payload:s});
+  if(error){if(error.code==='23505'){mmSaved=Date.now();if(mmEnabled)mmStatus('A snapshot already exists for this time slot.');return;}throw Object.assign(new Error(mmError(error)),{status,code:error.code});}
+  mmSaved=Date.now();if(mmEnabled)mmStatus('Saved · '+new Date(mmSaved).toLocaleTimeString()+' · private market history');
+ }catch(e){
+  if([401,403].includes(e.status)||e.code==='42501')mmPause();
+  mmStatus('Capture '+(mmEnabled?'retrying':'paused')+': '+mmError(e)+'. Market feed is unaffected.');
+ }finally{mmBusy=false;}
+}
+setInterval(mmSave,5000);
 
-let learningVisible=true,learningEvents=[],lastLearningSample=0,lastLearningPrice=NaN;
+
+let learningVisible=false,learningEvents=[],lastLearningSample=0,lastLearningPrice=NaN;
 $('learnToggle').onclick=()=>{learningVisible=!learningVisible;$('learnBody').hidden=!learningVisible;$('learnToggle').textContent=learningVisible?'Hide explanations':'Show explanations'};
 function escText(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
 function signed(n,dp=2){return Number.isFinite(n)?(n>0?'+':'')+n.toFixed(dp):'—'}
 function learning(){
  const now=Date.now(),s=snapshot(),fresh=s.spot!==null,ready=fresh&&s.flow.coverageSeconds>=60,total=s.flow.buyBTC+s.flow.sellBTC,delta=s.flow.buyBTC-s.flow.sellBTC,m=info[5],historyFresh=historyAt&&now-historyAt<45000;
  if(fresh&&now-lastLearningSample>=1000){learningEvents.push({t:now,p:s.spot});lastLearningSample=now}while(learningEvents.length&&learningEvents[0].t<now-65000)learningEvents.shift();let base=learningEvents.find(x=>x.t>=now-60000),move=base&&now-base.t>=50000?s.spot-base.p:NaN;
- let cards=[['60s price change',signed(move)+' USD','Actual observed net movement'],['60s taker delta',ready?signed(delta,3)+' BTC':'Collecting','Executed buy volume minus sell volume'],['5m relative volume',historyFresh&&m?.rv!=null?m.rv.toFixed(2)+'×':'—','Closed candle participation'],['Nearest support',historyFresh?money(m?.s?.[0]):'—',historyFresh&&fresh&&Number.isFinite(m?.s?.[0])?money(s.spot-m.s[0])+' below spot':'Candidate pivot'],['Nearest resistance',historyFresh?money(m?.r?.[0]):'—',historyFresh&&fresh&&Number.isFinite(m?.r?.[0])?money(m.r[0]-s.spot)+' above spot':'Candidate pivot'],['Target distance',fresh&&Number.isFinite(strike())?signed(s.spot-strike())+' USD':'—','Coinbase minus selected reference']];
+ let cards=[['60s price change',signed(move)+' USD','Actual observed net movement'],['60s taker delta',ready?signed(delta,3)+' BTC':'Collecting','Executed buy volume minus sell volume'],['5m relative volume',historyFresh?rvText(m):'stale / waiting','Closed candle participation'],['Nearest support',historyFresh?money(m?.s?.[0]):'—',historyFresh&&fresh&&Number.isFinite(m?.s?.[0])?money(s.spot-m.s[0])+' below spot':'Candidate pivot'],['Nearest resistance',historyFresh?money(m?.r?.[0]):'—',historyFresh&&fresh&&Number.isFinite(m?.r?.[0])?money(m.r[0]-s.spot)+' above spot':'Candidate pivot'],['Target distance',fresh&&Number.isFinite(strike())?signed(s.spot-strike())+' USD':'—','Coinbase minus selected reference']];
  $('learnStats').innerHTML=cards.map(x=>'<div style="padding:8px;background:#101823;border-radius:6px"><small>'+escText(x[0])+'</small><div style="font-size:19px;font-weight:650">'+escText(x[1])+'</div><small>'+escText(x[2])+'</small></div>').join('');
  let title='Collecting reliable observations',why='We need a continuous minute of trades and fresh candle history before comparing pressure with price response.',watch='Watch the spot line and nearby levels while the feed warms up.';
  if(ready&&total>0&&Number.isFinite(move)&&historyFresh){let share=delta/total,threshold=Math.max(2,s.spot*.00005),direction=move>threshold?1:move<-threshold?-1:0,pressure=share>.15?1:share<-.15?-1:0;
@@ -98,40 +288,91 @@ function learning(){
 }
 let lastLesson=null;setInterval(()=>{lastLesson=learning()},1000);
 
-let swTrack=null,swEvents=[],swLastState='',swCurrent=null,swLastTick=0;
-function swReset(){swTrack=null;swLastState='';swEvents=[];swCurrent=null}
+let swTrack=null,swEvents=[],swLastState='',swCurrent=null;
+function swReset(){swTrack=null;swLastState='';swEvents=[];swCurrent=null;structureWatch()}
 $('swReset').onclick=swReset;
-function swTransition(state,reason,extra={}){let x={state,reason,...extra,at:new Date().toISOString()};if(state!==swLastState){swEvents.unshift(x);swEvents=swEvents.slice(0,12);swLastState=state}swCurrent=x;return x}
+function swTransition(state,reason,extra={}){
+ const x={state,reason,...extra,at:new Date().toISOString()},key=state+'|'+(swTrack?.started??'');
+ if(key!==swLastState){swEvents.unshift(x);swEvents=swEvents.slice(0,12);swLastState=key}
+ swCurrent=x;return x;
+}
+// Distinguish a live probe, the subsequent response, and closed-candle evidence.
+function swAdvance(t,d,last,now,opposing,pressure){
+ const z=t.zone,side=t.kind,dir=t.sign,away=dir===1?'up':'down',
+   reaction=dir===1?'Bounce':'Rejection',lean=dir===1?'bullish':'bearish',
+   closeAt=last?1000*(last.t+60):0,closed=last?(last.c-t.v)*dir:NaN;
+ const set=(stage,label,why)=>{t.stage=stage;return [label,why]};
+ if(t.stage==='invalid')return ['Previous '+side+' hypothesis invalidated','This observation ended on a completed 1m close beyond the far edge.'];
+ if(t.testedAt&&closeAt>t.testedAt&&closed < -z)return set('invalid','Closed '+(dir===1?'below ':'above ')+side,'A completed 1m candle closed beyond the far edge. The original '+lean+' hypothesis no longer holds under this rule.');
+ if(d < -z&&t.stage!=='approach')return ['Live penetration of '+side,'Spot crossed the far edge. A live move can reverse; look for a completed 1m close before calling this a failure.'];
+ if(t.stage==='approach'){
+   if(d>z||d < -z)return ['Approaching '+side,'Price is near a pivot where it turned before. Observe what actually trades at the zone.'];
+   t.testedAt=now;return set('test','Testing '+side,'Spot entered the fixed zone. Watch whether trading pushes price through or fails to make progress.');
+ }
+ if(t.stage==='test'){
+   if(d>=z)return set('develop',reaction+' developing','Price moved '+away+' out of the zone. A sustained move away would be stronger evidence than a single tick.');
+   if(now-t.testedAt>=3000&&pressure?.absorbing)return ['Possible absorption at '+side,'Aggressive '+(dir===1?'selling':'buying')+' dominated recent executed volume, yet price made little net progress inside the zone. This does not identify who absorbed it.'];
+   return ['Testing '+side,'Price remains near the zone. It takes an actual price response to support a bounce or rejection hypothesis.'];
+ }
+ if(t.stage==='develop'){
+   if(d>=2*z){t.awayAt=now;t.furthest=d;return set('away','Moving away from '+side,'Price has moved '+away+' by two zone half-widths. The response is visible, but the first retest has not occurred.')}
+   if(d<=z*.7)return set('test','Back inside '+side,'The first move did not extend. The original zone is still being tested.');
+   return [reaction+' developing','Price is outside the zone but has not made a sustained move away.'];
+ }
+ if(t.stage==='away'||t.stage==='returning'){
+   t.furthest=Math.max(t.furthest??d,d);
+   if(d<=z&&d>=-z&&now-t.awayAt>=2000){t.retestAt=now;return set('retest','Retesting '+side,'Price returned to the same zone after moving away. Do not call a retest hold from a live tick.')}
+   if(d<=z*1.65&&t.furthest-d>=z*.4)return set('returning','Approaching a '+side+' retest','Price gave back part of the initial move. Watch the same fixed zone rather than following a moving pivot.');
+   return ['Moving away from '+side,'The initial reaction is visible. Wait for a return to the zone to see whether it can hold again.'];
+ }
+ if(t.stage==='retest'){
+   if(closeAt>t.retestAt&&closed>z&&d>z){t.target=opposing??null;return set('confirmed','Retest held on a completed 1m candle','A candle closed back on the favorable side after the retest. This is evidence of a hold, not a validated entry.')}
+   return ['Retesting '+side,'A completed 1m close beyond the near edge would strengthen the hold; a close beyond the far edge would invalidate it.'];
+ }
+ if(Number.isFinite(t.target)&&d>(t.target-t.v)*dir+2*z)return ['Price moved beyond the next opposing pivot','Spot crossed the projected review area. This does not confirm a breakout of that pivot.'];
+ if(Number.isFinite(t.target)&&Math.abs((t.target-t.v)*dir-d)<=2*z)return ['Near the next opposing pivot','Price is at or near a prior turn. Watch for stalling or rejection here; it is a review area, not a guaranteed target or exit.'];
+ if(pressure?.weakening)return ['Follow-through weakening','Recent opposing executed flow increased while price stopped extending. Review the hypothesis at the next candle close; it is not invalidated yet.'];
+ return ['Potential '+lean+' setup','The retest held on a completed 1m candle. Compare the next opposing pivot and invalidation before drawing a conclusion.'];
+}
+
+function swFlow(now,t){
+ if(!t||!flowStart||now-flowStart<30000)return null;
+ const a=trades.filter(v=>v.t>=now-15000&&v.t<=now),b=trades.filter(v=>v.t>=now-30000&&v.t<now-15000);
+ const sum=a=>a.reduce((s,v)=>s+(v.buy=== (t.sign===1)?v.q:-v.q),0);
+ const total=a.reduce((s,v)=>s+v.q,0);
+ if(a.length<5||b.length<5||a.at(-1).t-a[0].t<10000||total<=0)return null;
+ const favorable=sum(a)/total,base=learningEvents.find(v=>v.t>=now-15000);
+ if(!base||now-base.t<10000)return null;
+ const delta=(spot-base.p)*t.sign;
+ return {
+   absorbing:now-t.testedAt>=10000&&Math.abs(spot-t.v)<=t.zone&&Math.abs(base.p-t.v)<=t.zone&&favorable<-.25&&Math.abs(delta)<=t.zone*.45,
+   weakening:favorable<-.20&&sum(a)<sum(b)&&Math.abs(delta)<=t.zone*.45
+ };
+}
 function structureWatch(){
- let now=Date.now(),x=snapshot(),p=x.spot,m=info[1],a=(data[1]||[]).filter(c=>c.t+60<=now/1000),last=a.at(-1),flow=x.flow,tot=flow.buyBTC+flow.sellBTC,share=flow.coverageSeconds>=60&&tot>0?(flow.buyBTC-flow.sellBTC)/tot:null;
- let fresh=p!==null&&x.historyAgeSeconds!=null&&x.historyAgeSeconds<45&&a.length>=21&&m;
- let out;
- if(!fresh){swTrack=null;out=swTransition('Data unavailable / stale','Waiting for fresh trades and completed candle history.')}
- else{
- let ranges=a.slice(-20).map(c=>c.h-c.l).sort((a,b)=>a-b),zone=Math.max(2,ranges[10]*.25,p*.000025),s=m.s[0],r=m.r[0];
- if(swTrack&&now-swTrack.started>300000)swTrack=null;
- if(!swTrack){let candidates=[{kind:'support',v:s,sign:1},{kind:'resistance',v:r,sign:-1}].filter(q=>Number.isFinite(q.v)).sort((q,z)=>Math.abs(p-q.v)-Math.abs(p-z.v));let q=candidates[0];if(q&&Math.abs(p-q.v)<=zone*3)swTrack={...q,zone,started:now,stage:'approach',testedAt:0,bounceAt:0,retestAt:0,extreme:p};}
- if(!swTrack){out=swTransition('Between key levels','No nearby 1m pivot within the current adaptive proximity threshold.');}
- else{
- let t=swTrack,d=(p-t.v)*t.sign,z=t.zone,side=t.kind,away=t.sign>0?'upward':'downward',opposing=t.sign>0?m.r.find(v=>v>p):m.s.find(v=>v<p),invalid=t.v-t.sign*z;
- let evidence={level:t.v,zone:z,kind:side,opposing:opposing??null,invalidation:invalid,flowDeltaShare:share,relativeVolume:m.rv,bookBidShare:x.book&&x.book.bid+x.book.ask>0?x.book.bid/(x.book.bid+x.book.ask):null};
- if(t.stage==='invalid'){out=swTransition('Previous '+side+' hypothesis invalidated','The tracked zone failed on a completed candle. Tracking resets after price moves away.',evidence);if(Math.abs(d)>z*3)swTrack=null}
- else if(t.testedAt&&last&&last.t*1000>=t.testedAt-60000&&(last.c-t.v)*t.sign < -z&&last.t*1000+60000>=t.testedAt){t.stage='invalid';out=swTransition('Confirmed close beyond '+side,'A completed 1m candle closed beyond the far edge of the tracked zone. Prior '+side+' hypothesis weakened.',evidence)}
- else if(d < -z){out=swTransition('Live penetration of '+side,'Spot has crossed the zone edge; a closed candle has not yet confirmed failure.',evidence)}
- else if(t.stage==='approach'&&Math.abs(d)<=z){t.stage='test';t.testedAt=now;out=swTransition('Testing '+side,'Price is inside the tracked pivot zone. Observe whether it moves away or penetrates.',evidence)}
- else if(t.stage==='test'&&d>=z*2){t.stage='bounce';t.bounceAt=now;out=swTransition('Potential '+side+' reaction','Price moved '+away+' away from the tested zone. A retest has not yet occurred.',evidence)}
- else if(t.stage==='bounce'&&Math.abs(d)<=z&&now-t.bounceAt>=2000){t.stage='retest';t.retestAt=now;out=swTransition('Retesting '+side,'Price returned to the same fixed zone after moving away.',evidence)}
- else if(t.stage==='retest'&&d>=z*2&&last&&last.t*1000+60000>t.retestAt&&(last.c-t.v)*t.sign>z){t.stage='confirmed';out=swTransition('Retest held on closed candle','Price moved '+away+' and a completed 1m candle closed beyond the near edge after the retest. This is a structural observation, not a validated entry.',evidence)}
- else if(t.stage==='confirmed'){out=swTransition('Retest-hold hypothesis active','Track the opposing pivot and invalidation zone. '+(share!==null&&share*t.sign<-.15?'Executed flow currently conflicts with this hypothesis.':'Flow may change; no outcome is guaranteed.'),evidence)}
- else if(t.stage==='retest')out=swTransition('Retesting '+side,'Await price response and a completed candle; do not treat the retest as confirmed.',evidence);
- else if(t.stage==='bounce')out=swTransition('Potential '+side+' reaction','A move away from the zone is visible; a retest has not yet occurred.',evidence);
- else if(t.stage==='test')out=swTransition('Testing '+side,'Watch the reaction to executed flow and resting orders.',evidence);
- else{out=swTransition('Approaching '+side,'Price is near the tracked zone; a test is not yet recorded.',evidence);if(d>z*4)swTrack=null}
+ const now=Date.now(),x=snapshot(),p=x.spot,m=info[1],a=closedCandles(1),last=a.at(-1);
+ const fresh=p!==null&&x.historyAgeSeconds!=null&&x.historyAgeSeconds<45&&a.length>=21&&m&&now-(last.t+60)*1000<85000;
+ let label,why,e={};const flow=x.flow,tot=flow.buyBTC+flow.sellBTC,share=fresh&&flow.coverageSeconds>=60&&tot>0?(flow.buyBTC-flow.sellBTC)/tot:null;
+ if(!fresh){swTrack=null;label='Waiting for fresh trades or candles';why='There is not enough fresh evidence to track a zone. A feed gap resets the active observation.'}
+ else {
+   const ranges=a.slice(-20).map(c=>c.h-c.l).sort((a,b)=>a-b),z=Math.max(2,ranges[10]*.25,p*.000025);
+   if(swTrack&&(now-swTrack.started>900000||swTrack.stage==='invalid'&&Math.abs(p-swTrack.v)>swTrack.zone*3||swTrack.stage==='approach'&&Math.abs(p-swTrack.v)>swTrack.zone*4))swTrack=null;
+   if(!swTrack){
+     const q=[{kind:'support',v:m.s[0],sign:1},{kind:'resistance',v:m.r[0],sign:-1}].filter(q=>Number.isFinite(q.v)).sort((a,b)=>Math.abs(p-a.v)-Math.abs(p-b.v))[0];
+     if(q&&Math.abs(p-q.v)<=3*z)swTrack={...q,zone:z,started:now,stage:'approach',testedAt:0};
+   }
+   if(!swTrack){label='Between tracked zones';why='Neither 1m pivot is close enough to call a test. Watch the nearest marked support and resistance on the charts.'}
+   else {
+     const t=swTrack,d=(p-t.v)*t.sign,opposing=t.sign===1?m.r.find(v=>v>p):m.s.find(v=>v<p);
+     [label,why]=swAdvance(t,d,last,now,opposing,swFlow(now,t));
+     e={level:t.v,zone:t.zone,kind:t.kind,stage:t.stage,opposing:t.target??opposing??null,invalidation:t.v-t.sign*t.zone,flowDeltaShare:share,relativeVolume:m.rv??null,bookBidShare:x.book&&x.book.bid+x.book.ask>0?x.book.bid/(x.book.bid+x.book.ask):null};
+   }
  }
- }
- $('swHeadline').textContent=out.state;$('swReason').textContent=out.reason;$('swLevel').textContent=Number.isFinite(out.level)?money(out.level)+' ± '+money(out.zone):'—';$('swNext').textContent=Number.isFinite(out.opposing)?money(out.opposing):'—';$('swInvalid').textContent=Number.isFinite(out.invalidation)?money(out.invalidation)+' (closed-candle reference)':'—';
- $('swEvidence').textContent='Flow: '+(share===null?'warming up':signed(share*100,1)+'% net volume share')+' · 1m RVOL: '+(fresh&&m.rv!=null?m.rv.toFixed(2)+'×':'—')+' · Resting bid share: '+(out.bookBidShare==null?'—':(out.bookBidShare*100).toFixed(1)+'%')+' · not proof of support or resistance.';
- $('swLog').textContent='';for(const e of swEvents){let row=document.createElement('p');row.textContent=new Date(e.at).toLocaleTimeString()+' · '+e.state;$('swLog').append(row)}
+ swTransition(label,why,e);
+ $('swHeadline').textContent=label;$('swReason').textContent=why;$('swLevel').textContent=Number.isFinite(e.level)?money(e.level)+' ± '+money(e.zone):'—';
+ $('swNext').textContent=money(e.opposing);$('swInvalid').textContent=Number.isFinite(e.invalidation)?money(e.invalidation)+' · 1m close '+(e.kind==='support'?'below':'above'):'—';
+ $('swEvidence').textContent='60s executed delta: '+(share===null?'not ready':signed(share*100,1)+'%')+' · 1m RVOL: '+(Number.isFinite(e.relativeVolume)?e.relativeVolume.toFixed(2)+'×':'—')+' · Resting bid share: '+(e.bookBidShare==null?'—':(e.bookBidShare*100).toFixed(1)+'%')+' (orders can disappear).';
+ if($('swEvents').open)$('swLog').replaceChildren(...swEvents.map(v=>{const el=document.createElement('p');el.textContent=new Date(v.at).toLocaleTimeString()+' · '+v.state;return el}));
 }
 setInterval(structureWatch,1000);
 </script></html>
