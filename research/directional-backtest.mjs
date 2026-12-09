@@ -6,9 +6,10 @@ const direction=x=>x>0?'UP':x<0?'DOWN':'WAIT';
 const pick=(x,t)=>t!==null&&Math.abs(x)>=t?direction(x):'WAIT';
 function summary(rows,total){
  const hits=rows.filter(r=>r.pred===r.actual).length;
- return {calls:rows.length,hits,accuracy:rows.length?hits/rows.length:null,coverage:total?rows.length/total:null};
+ const counts=Object.fromEntries(['UP','DOWN'].map(side=>{const a=rows.filter(r=>r.pred===side);return [side,{calls:a.length,falseSignals:a.filter(r=>r.actual!==side).length}]}));
+ return {calls:rows.length,hits,falseSignals:rows.length-hits,falseSignalRate:rows.length?(rows.length-hits)/rows.length:null,waits:total-rows.length,byDirection:counts,accuracy:rows.length?hits/rows.length:null,coverage:total?rows.length/total:null};
 }
-export function backtest(snapshots, settlements) {
+export function backtest(snapshots, settlements, {holdoutStartsAt=null}={}) {
  if(!Array.isArray(snapshots)||!Array.isArray(settlements))throw Error('Both inputs must be arrays');
  const validStart=t=>Number.isFinite(t)&&t%W===0, observed=new Map(), official=new Map();
  for(const row of snapshots){
@@ -37,26 +38,50 @@ export function backtest(snapshots, settlements) {
  }
  const canonical=[...official.values()].filter(m=>!m.ambiguous).sort((a,b)=>a.start-b.start);
  const rows=canonical.flatMap(m=>{const c=observed.get(m.start);return c&&!c.ambiguous&&Math.abs(c.strike-m.strike)<1e-7?[{...m,...c}]:[]});
- const tests=[];
+
+ const tests=[], bins=[[.35,.55],[.55,.75],[.75,1.000001]];
+ const bin=v=>bins.findIndex(([l,h])=>Math.abs(v)>=l&&Math.abs(v)<h);
+ const cutoff=holdoutStartsAt===null?null:time(holdoutStartsAt);
+ if(cutoff!==null&&!validStart(cutoff))throw Error('Holdout start must be a UTC quarter-hour');
+ const dev=cutoff===null?null:rows.filter(r=>r.start<cutoff&&r.published<=cutoff);
+ function choose(train){
+  return GRID.map(t=>{
+   const a=train.map(r=>({pred:pick(r.score,t),actual:r.actual})).filter(r=>r.pred!=='WAIT');
+   const s=summary(a,train.length);return {t,n:s.calls,value:(s.hits+1)/(s.calls+2)};
+  }).filter(x=>x.n>=Math.max(10,Math.ceil(train.length*.2))).sort((a,b)=>b.value-a.value||b.n-a.n||b.t-a.t)[0]?.t??null;
+ }
+ const fixed=dev&&dev.length>=M?choose(dev):null;
+ const trainedBins=dev?bins.map(([low,high],i)=>{
+  const a=dev.filter(r=>pick(r.score,fixed)!=='WAIT'&&bin(r.score)===i), hits=a.filter(r=>direction(r.score)===r.actual).length;
+  return {low,high:Math.min(high,1),developmentCalls:a.length,developmentHits:hits,
+   estimate:a.length>=10?(hits+1)/(a.length+2):null};
+ }):[];
  for(const cur of rows){
-  const train=rows.filter(r=>r.start<cur.start&&r.published<=cur.start+D);
+  if(dev&&cur.start<cutoff)continue;
+  const train=dev??rows.filter(r=>r.start<cur.start&&r.published<=cur.start+D);
   if(train.length<M)continue;
-  const configs=GRID.map(t=>{
-   const called=train.map(r=>({pred:pick(r.score,t),actual:r.actual})).filter(r=>r.pred!=='WAIT');
-   const s=summary(called,train.length);return {t,n:s.calls,smoothed:(s.hits+1)/(s.calls+2)};
-  }).filter(c=>c.n>=Math.max(10,Math.ceil(train.length*.2))).sort((a,b)=>b.smoothed-a.smoothed||b.n-a.n||b.t-a.t);
-  const threshold=configs[0]?.t??null;
-  tests.push({...cur,pred:pick(cur.score,threshold),threshold,training:train.length});
+  const threshold=dev?fixed:choose(train),pred=pick(cur.score,threshold),i=bin(cur.score);
+  tests.push({...cur,pred,threshold,training:train.length,bin:i,estimatedCorrect:pred==='WAIT'?null:trainedBins[i]?.estimate??null});
+
  }
  const strategy=tests.filter(r=>r.pred!=='WAIT'), baseline=tests.filter(r=>r.baseline!=='WAIT').map(r=>({...r,pred:r.baseline})), matched=strategy.filter(r=>r.baseline!=='WAIT');
  return {
   label:'Directional accuracy only; no fees, prices, fills, slippage, returns, or edge claim.',
   decisionMinutesFromOpening:D/60000,settlementWindowMinutes:W/60000,minTrainingWindows:M,
   officialWindows:canonical.length,eligibleWindows:rows.length,testWindows:tests.length,
-  status:tests.length<30?'Insufficient out-of-sample evidence':'Exploratory; require an untouched forward holdout',
+  evaluation:dev?'Frozen chronological holdout':'Exploratory walk-forward',
+  holdoutStartsAt:dev?new Date(cutoff).toISOString():null,developmentWindows:dev?.length??null,frozenThreshold:dev?fixed:null,
+  status:strategy.length<30?'Insufficient out-of-sample evidence':dev?'Held-out research, not a validated trading edge':'Exploratory; require an untouched forward holdout',
+  calibration:dev?(()=>{
+   const calibrated=strategy.filter(r=>r.estimatedCorrect!==null);
+   return {method:'Development-only beta(1,1) smoothed hit rate per fixed score band; minimum 10 calls per band.',
+    estimatedCalls:calibrated.length,unestimatedCalls:strategy.length-calibrated.length,
+    brierScore:calibrated.length?calibrated.reduce((v,r)=>v+(r.estimatedCorrect-Number(r.pred===r.actual))**2,0)/calibrated.length:null,
+    bins:trainedBins.map((b,i)=>{const a=strategy.filter(r=>r.bin===i),hits=a.filter(r=>r.pred===r.actual).length;return {...b,holdoutCalls:a.length,holdoutHits:hits,observedCorrect:a.length?hits/a.length:null};})};
+  })():null,
   strategy:summary(strategy,tests.length),spotVsStrikeBaseline:summary(baseline,tests.length),
   matchedStrategy:summary(matched,matched.length),matchedSpotVsStrikeBaseline:summary(matched.map(r=>({...r,pred:r.baseline})),matched.length),
-  predictions:tests.map(({start,ticker,actual,pred,training,threshold})=>({windowStart:new Date(start).toISOString(),ticker,actual,pred,training,threshold}))
+  predictions:tests.map(({start,ticker,actual,pred,training,threshold,estimatedCorrect})=>({windowStart:new Date(start).toISOString(),ticker,actual,pred,training,threshold,estimatedCorrect}))
  };
 }
 
@@ -76,7 +101,7 @@ import {readFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  const read=p=>JSON.parse(readFileSync(p,'utf8'));
- if(process.argv.length!==4){console.error('Usage: node directional-backtest.mjs snapshots.json finalized-kalshi-settlements-or-api-page.json');process.exitCode=2;}
- else try{const official=read(process.argv[3]);console.log(JSON.stringify(backtest(read(process.argv[2]),Array.isArray(official)?official:normalizeKalshiPage(official)),null,2));}catch(e){console.error(e.message);process.exitCode=1;}
+ if(![4,5].includes(process.argv.length)){console.error('Usage: node directional-backtest.mjs snapshots.json finalized-kalshi-settlements-or-api-page.json [holdout-start-UTC]');process.exitCode=2;}
+ else try{const official=read(process.argv[3]);console.log(JSON.stringify(backtest(read(process.argv[2]),Array.isArray(official)?official:normalizeKalshiPage(official),{holdoutStartsAt:process.argv[4]??null}),null,2));}catch(e){console.error(e.message);process.exitCode=1;}
 }
 

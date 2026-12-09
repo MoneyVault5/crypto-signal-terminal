@@ -20,5 +20,21 @@ eq(mutate((a,o)=>{o[39].publishedAt=iso(base+41*w+100000);},x=>x.predictions[0].
 eq(mutate((a,o)=>o.push({...o[1],outcome:'UP'}),x=>x.eligibleWindows),79,'conflicting labels excluded');
 eq(mutate((a,o)=>{a[79].payload.spot=50000;a[79].payload.flow.buyBTC=2;a[79].payload.flow.sellBTC=2;},x=>x.predictions.at(-1).pred),'WAIT','abstain on weak features');
 
-console.log('directional backtest tests passed');
+
+const freeze=iso(base+50*w), held=(a,o)=>backtest(a,o,{holdoutStartsAt:freeze}),h=held(snapshots,outcomes);
+eq(h.developmentWindows,49,'preceding window settled after cutoff, so excluded');
+eq(h.testWindows,30,'only holdout tests');
+eq(h.predictions.at(-1).training,49,'no holdout labels in training');
+eq(h.calibration.estimatedCalls,30,'estimates supported by development');
+eq(h.strategy.falseSignals,0,'false calls');
+const flipped=outcomes.map((r,i)=>i>=50?{...r,outcome:r.outcome==='UP'?'DOWN':'UP'}:r), h2=held(snapshots,flipped);
+eq(h2.predictions.map(x=>[x.pred,x.estimatedCorrect,x.threshold]),h.predictions.map(x=>[x.pred,x.estimatedCorrect,x.threshold]),'no holdout outcome leakage');
+eq(h2.strategy.falseSignals,30,'count false calls');eq(h2.strategy.byDirection.UP.falseSignals,15,'count false calls by side');
+if(h2.calibration.brierScore<.9)throw Error('calibration scoring');
+const unseen=snapshots.map((r,i)=>i>=50?r:{...r,payload:{...r.payload,spot:i%2===0?50037.5:49962.5}});
+eq(held(unseen,outcomes).calibration.estimatedCalls,0,'unsupported band confidence suppressed');
+const late=outcomes.map((r,i)=>i===48?{...r,publishedAt:iso(base+51*w)}:r);
+eq(held(snapshots,late).developmentWindows,48,'unpublished training labels excluded');
+
+console.log('directional holdout tests passed');
 
