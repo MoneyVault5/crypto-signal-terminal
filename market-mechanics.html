@@ -25,10 +25,10 @@
 }
 @media(min-width:1180px){#charts{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:480px){.summary-grid,#structureWatch .grid{grid-template-columns:minmax(0,1fr)}#charts canvas{height:248px}}
-</style>
+#swFrames{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.swTile{background:#101823;border:1px solid #283548;border-radius:8px;padding:8px;min-width:0}.swTile b,.swTile strong,.swTile small{display:block}.swTile strong{font-size:15px;margin-top:4px}.swTile p{font-size:12px;line-height:1.3}.swTile b{font-size:12px}.swPlan{margin-top:7px;border-top:1px solid #283548;padding-top:6px}.swPlan #swHeadline{font-size:16px}.swPlan p{font-size:12px}@media(max-width:720px){#swFrames{grid-template-columns:1fr}}</style>
 <main><header><div><h1>BTC Market Mechanics</h1><small>Coinbase BTC-USD · analysis only · no trade execution</small></div><span id="status" role="status">Connecting…</span><a style="color:#93c5fd" href="./">Original terminal</a></header>
 <div class="grid summary-grid"><div class="card"><small>Spot price</small><div class="value" id="price">—</div></div><div class="card"><small>Price to beat · current 15m window</small><div style="margin:6px 0"><select id="targetMode" aria-label="Target source" style="background:#202c3b;color:white;padding:7px;border-radius:6px;width:100%"><option value="kalshi">Kalshi automatic</option><option value="poly">Polymarket global automatic</option><option value="manual">Manual</option></select></div><form id="strikeForm" style="display:flex;gap:6px;flex-wrap:wrap"><input id="strike" aria-label="Price to beat" type="number" min=".01" step=".01" required placeholder="Enter reference" style="flex:1;min-width:100px"><button type="submit">Apply</button><button type="button" id="clearStrike">Clear</button></form><small id="strikeStatus" role="status" style="display:block"></small><small id="distance">Spot difference —</small></div><div class="card"><small>Next UTC quarter-hour boundary</small><div class="value" id="clock">—</div><small>Quarter-hour clock · verify venue expiry</small></div></div>
-<section class="card" id="structureWatch"><header><div><small>LIVE STRUCTURE WATCH · 1-second observations</small><h2 id="swHeadline" style="margin:5px 0">Collecting data…</h2></div><button id="swReset" type="button">Reset observation</button></header><p id="swReason"></p><div class="grid"><div><small>Tracked level / zone</small><div id="swLevel">—</div></div><div><small>Next opposing pivot</small><div id="swNext">—</div></div><div><small>Hypothesis invalidation</small><div id="swInvalid">—</div></div></div><details id="swEvents"><summary>Trade-flow evidence and recent events</summary><p id="swEvidence"></p><div id="swLog"></div><small>Educational observations, not validated entry or exit signals. A spot pivot is not a binary contract payoff or stop price.</small></details></section><div class="charts" id="charts"></div><section class="card" id="learnPanel"><header><div><h2 style="margin:0">Understand the market</h2><small>Live observations, not predictions. Price response matters more than any single number.</small></div><button id="learnToggle" type="button">Show explanations</button></header><div id="learnBody" hidden><div class="grid" id="learnStats"></div><div style="border-left:3px solid #00e5ff;padding:8px 12px;margin:10px 0;background:#101823"><b id="learnHeadline">Collecting market data…</b><p id="learnWhy"></p><small id="learnWatch"></small></div><div class="grid"><div><b>Executed trades</b><p>Buyers lift asks; sellers hit bids. Delta measures executed volume, not number of people.</p></div><div><b>Resting liquidity</b><p>Orders waiting in the book can absorb trades or disappear. Large orders are not guaranteed barriers.</p></div><div><b>Price response</b><p>Compare how far price moves with how much volume trades. Strong pressure with little movement may suggest absorption.</p></div></div><details><summary>Read the charts and terminology</summary><p><b>1m:</b> immediate reactions. <b>5m:</b> structure and persistence. <b>15m:</b> broader context. A wick through a level is not a confirmed break. A completed candle beyond a level is evidence, not proof of continuation.</p><p><b>RVOL:</b> last closed candle divided by average volume of its preceding 20 closed candles. 2× means twice that baseline. Candle color is not actual taker volume.</p><p><b>CVD:</b> accumulated aggressive buy minus sell volume since a continuous session began. Rising CVD can coexist with falling price. A reconnect or detected gap resets it.</p><p><b>Heatmap:</b> sampled nearest 20 bid/ask levels, not full exchange liquidity. Brighter means relatively larger displayed size. Resting orders may be canceled.</p><p><b>Support/resistance:</b> candidate levels from confirmed local pivots. Their labels are not guarantees, and a level may change role as price moves.</p><p><b>PTB:</b> venue target or manually applied reference. Coinbase spot is not the venue settlement index.</p></details><details><summary>Data quality and limitations</summary><div id="learnQuality"></div></details></div></section>
+<section class="card" id="structureWatch"><header><div><small>LIVE STRUCTURE WATCH · updates every second</small><h2 style="margin:4px 0">Multi-timeframe structure</h2></div><button id="swReset" type="button">Reset observations</button></header><div class="grid" id="swFrames"><div class="swTile"><small>15 MIN · BROADER CONTEXT</small><b id="swTrend15">—</b><strong id="swState15">Collecting data…</strong><p id="swWhy15"></p><small id="swLevels15">—</small><small id="swVol15">—</small></div><div class="swTile"><small>5 MIN · STRUCTURE</small><b id="swTrend5">—</b><strong id="swState5">Collecting data…</strong><p id="swWhy5"></p><small id="swLevels5">—</small><small id="swVol5">—</small></div><div class="swTile"><small>1 MIN · EXECUTION CONTEXT</small><b id="swTrend1">—</b><strong id="swState1">Collecting data…</strong><p id="swWhy1"></p><small id="swLevels1">—</small><small id="swVol1">—</small></div></div><div class="swPlan"><strong id="swHeadline">Collecting data…</strong><p id="swReason"></p><div class="grid"><div><small>Conditional entry reference</small><div id="swLevel">—</div></div><div><small>Next pivot / exit review</small><div id="swNext">—</div></div><div><small>Invalidation / exit review</small><div id="swInvalid">—</div></div></div></div><details id="swEvents"><summary>Trade-flow evidence and recent events</summary><p id="swEvidence"></p><div id="swLog"></div><small>Experimental spot-price scenarios, not validated trading signals or binary contract orders. Resting liquidity can disappear.</small></details></section><div class="charts" id="charts"></div><section class="card" id="learnPanel"><header><div><h2 style="margin:0">Understand the market</h2><small>Live observations, not predictions. Price response matters more than any single number.</small></div><button id="learnToggle" type="button">Show explanations</button></header><div id="learnBody" hidden><div class="grid" id="learnStats"></div><div style="border-left:3px solid #00e5ff;padding:8px 12px;margin:10px 0;background:#101823"><b id="learnHeadline">Collecting market data…</b><p id="learnWhy"></p><small id="learnWatch"></small></div><div class="grid"><div><b>Executed trades</b><p>Buyers lift asks; sellers hit bids. Delta measures executed volume, not number of people.</p></div><div><b>Resting liquidity</b><p>Orders waiting in the book can absorb trades or disappear. Large orders are not guaranteed barriers.</p></div><div><b>Price response</b><p>Compare how far price moves with how much volume trades. Strong pressure with little movement may suggest absorption.</p></div></div><details><summary>Read the charts and terminology</summary><p><b>1m:</b> immediate reactions. <b>5m:</b> structure and persistence. <b>15m:</b> broader context. A wick through a level is not a confirmed break. A completed candle beyond a level is evidence, not proof of continuation.</p><p><b>RVOL:</b> last closed candle divided by average volume of its preceding 20 closed candles. 2× means twice that baseline. Candle color is not actual taker volume.</p><p><b>CVD:</b> accumulated aggressive buy minus sell volume since a continuous session began. Rising CVD can coexist with falling price. A reconnect or detected gap resets it.</p><p><b>Heatmap:</b> sampled nearest 20 bid/ask levels, not full exchange liquidity. Brighter means relatively larger displayed size. Resting orders may be canceled.</p><p><b>Support/resistance:</b> candidate levels from confirmed local pivots. Their labels are not guarantees, and a level may change role as price moves.</p><p><b>PTB:</b> venue target or manually applied reference. Coinbase spot is not the venue settlement index.</p></details><details><summary>Data quality and limitations</summary><div id="learnQuality"></div></details></div></section>
 <div class="grid"><div class="card"><small>Executed taker volume · rolling 60s</small><div id="flow" class="value">—</div><div id="bar"><div id="buybar"></div></div><p id="delta">Collecting trades…</p><small>Coinbase only; maker side inverted. Not resting orders.</small></div><div class="card"><small>Order book · top 20 price levels per side</small><div id="depth">—</div><p id="imbalance">—</p><small>Resting orders can be canceled.</small></div><div class="card"><small>Market explanation · rule-based</small><p id="explain">Waiting for completed candles and trades.</p><button id="copy">Copy market snapshot</button><small id="copyStatus"></small></div></div><p>Green: support · Red: resistance · Bright cyan: spot · Yellow: price to beat (PTB). Right-side labels are spaced apart; connector lines show their exact price. Levels are confirmed local pivots, not guaranteed barriers. Relative volume uses completed candles versus the preceding 20. No simulated market data is displayed.</p><section class="card"><h2>Market mechanics · advanced</h2><div class="grid"><div><small>Kraken BTC/USD · secondary spot</small><div class="value" id="krakenPrice">Connecting…</div><small id="krakenDiff">—</small></div><div><small>Coinbase session cumulative delta</small><div class="value" id="cvdValue">—</div><small>Resets on reconnect or missing trade ID</small></div><div><small>Coinbase trade delivery age</small><div class="value" id="feedAge">—</div><small>Exchange timestamp to local receipt; clock skew included</small></div></div><canvas id="cvdChart" style="height:130px"></canvas><h3>Resting liquidity history</h3><canvas id="heatChart" style="height:230px"></canvas><small>Sampled top 20 levels per side every five seconds; green bids, red asks, brighter = larger size. Not a full-depth or continuous feed. Orders can disappear.</small><p id="absorb">Collecting observations…</p></section><section class="card"><h2>ChatGPT data connection</h2><p>Snapshots stay private. Sign in with your existing account, then start capture. Capture runs only while this page is open and enabled.</p><form id="mmLogin"><input id="mmEmail" type="email" autocomplete="username" placeholder="Account email" required aria-label="Account email"><input id="mmPassword" type="password" autocomplete="current-password" placeholder="Password" required aria-label="Password"><button id="mmSignIn" type="submit">Sign in</button> <button id="mmReset" type="button">Send recovery email</button></form><details id="mmRecovery" hidden><summary>Set or change password</summary><form id="mmSetPassword"><input id="mmNewPassword" type="password" minlength="8" autocomplete="new-password" required placeholder="New password (at least 8 characters)" aria-label="New password"><button id="mmUpdate" type="submit">Save password</button></form></details><p><button id="mmCapture" disabled>Start private capture</button> <button id="mmLogout" hidden>Disconnect</button></p><small id="mmSync" role="status">Not connected</small></section></main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
 <script>
@@ -130,8 +130,8 @@ function draw(f){
  ctx.font='10px system-ui';
  for(let i=0;i<5;i++){let v=high-(high-low)*i/4;ctx.strokeStyle='#293548';ctx.beginPath();ctx.moveTo(0,y(v));ctx.lineTo(pw,y(v));ctx.stroke();ctx.fillStyle='#8290a2';ctx.fillText(v.toFixed(0),3,y(v)+11)}
   // The tinted band is the fixed 1m structure zone, not a liquidity heatmap.
-  const active=typeof swCurrent!=='undefined'?swCurrent:null;
-  if(f===1&&active?.stage!=='invalid'&&Number.isFinite(active?.level)&&Date.now()-lastTrade<15000){
+  const active=typeof swResults!=='undefined'?swResults[f]:null;
+  if(active?.stage!=='invalid'&&Number.isFinite(active?.level)&&Date.now()-lastTrade<15000){
     const bandLow=Math.max(low,active.level-active.zone),bandHigh=Math.min(high,active.level+active.zone);
     if(bandHigh>=bandLow){
       const support=active.kind==='support';
@@ -295,8 +295,8 @@ function learning(){
 }
 let lastLesson=null;setInterval(()=>{lastLesson=learning()},1000);
 
-let swTrack=null,swEvents=[],swLastState='',swCurrent=null;
-function swReset(){swTrack=null;swLastState='';swEvents=[];swCurrent=null;structureWatch()}
+let swTrack=null,swEvents=[],swLastState='',swCurrent=null,swTracks={},swResults={};
+function swReset(){swTracks={};swResults={};swTrack=null;swLastState='';swEvents=[];swCurrent=null;structureWatch()}
 $('swReset').onclick=swReset;
 function swTransition(state,reason,extra={}){
  const x={state,reason,...extra,at:new Date().toISOString()},key=state+'|'+(swTrack?.started??'');
@@ -304,14 +304,14 @@ function swTransition(state,reason,extra={}){
  swCurrent=x;return x;
 }
 // Distinguish a live probe, the subsequent response, and closed-candle evidence.
-function swAdvance(t,d,last,now,opposing,pressure){
+function swAdvance(t,d,last,now,opposing,pressure,f=1){
  const z=t.zone,side=t.kind,dir=t.sign,away=dir===1?'up':'down',
    reaction=dir===1?'Bounce':'Rejection',lean=dir===1?'bullish':'bearish',
-   closeAt=last?1000*(last.t+60):0,closed=last?(last.c-t.v)*dir:NaN;
+   closeAt=last?1000*(last.t+f*60):0,closed=last?(last.c-t.v)*dir:NaN;
  const set=(stage,label,why)=>{t.stage=stage;return [label,why]};
- if(t.stage==='invalid')return ['Previous '+side+' hypothesis invalidated','This observation ended on a completed 1m close beyond the far edge.'];
- if(t.testedAt&&closeAt>t.testedAt&&closed < -z)return set('invalid','Closed '+(dir===1?'below ':'above ')+side,'A completed 1m candle closed beyond the far edge. The original '+lean+' hypothesis no longer holds under this rule.');
- if(d < -z&&t.stage!=='approach')return ['Live penetration of '+side,'Spot crossed the far edge. A live move can reverse; look for a completed 1m close before calling this a failure.'];
+ if(t.stage==='invalid')return ['Previous '+side+' hypothesis invalidated','This observation ended on a completed '+f+'m close beyond the far edge.'];
+ if(t.testedAt&&closeAt>t.testedAt&&closed < -z)return set('invalid','Closed '+(dir===1?'below ':'above ')+side,'A completed '+f+'m candle closed beyond the far edge. The original '+lean+' hypothesis no longer holds under this rule.');
+ if(d < -z&&t.stage!=='approach')return ['Live penetration of '+side,'Spot crossed the far edge. A live move can reverse; look for a completed '+f+'m close before calling this a failure.'];
  if(t.stage==='approach'){
    if(d>z||d < -z)return ['Approaching '+side,'Price is near a pivot where it turned before. Observe what actually trades at the zone.'];
    t.testedAt=now;return set('test','Testing '+side,'Spot entered the fixed zone. Watch whether trading pushes price through or fails to make progress.');
@@ -333,13 +333,13 @@ function swAdvance(t,d,last,now,opposing,pressure){
    return ['Moving away from '+side,'The initial reaction is visible. Wait for a return to the zone to see whether it can hold again.'];
  }
  if(t.stage==='retest'){
-   if(closeAt>t.retestAt&&closed>z&&d>z){t.target=opposing??null;return set('confirmed','Retest held on a completed 1m candle','A candle closed back on the favorable side after the retest. This is evidence of a hold, not a validated entry.')}
-   return ['Retesting '+side,'A completed 1m close beyond the near edge would strengthen the hold; a close beyond the far edge would invalidate it.'];
+   if(closeAt>t.retestAt&&closed>z&&d>z){t.target=opposing??null;return set('confirmed','Retest held on a completed '+f+'m candle','A candle closed back on the favorable side after the retest. This is evidence of a hold, not a validated entry.')}
+   return ['Retesting '+side,'A completed '+f+'m close beyond the near edge would strengthen the hold; a close beyond the far edge would invalidate it.'];
  }
  if(Number.isFinite(t.target)&&d>(t.target-t.v)*dir+2*z)return ['Price moved beyond the next opposing pivot','Spot crossed the projected review area. This does not confirm a breakout of that pivot.'];
  if(Number.isFinite(t.target)&&Math.abs((t.target-t.v)*dir-d)<=2*z)return ['Near the next opposing pivot','Price is at or near a prior turn. Watch for stalling or rejection here; it is a review area, not a guaranteed target or exit.'];
  if(pressure?.weakening)return ['Follow-through weakening','Recent opposing executed flow increased while price stopped extending. Review the hypothesis at the next candle close; it is not invalidated yet.'];
- return ['Potential '+lean+' setup','The retest held on a completed 1m candle. Compare the next opposing pivot and invalidation before drawing a conclusion.'];
+ return ['Potential '+lean+' setup','The retest held on a completed '+f+'m candle. Compare the next opposing pivot and invalidation before drawing a conclusion.'];
 }
 
 function swFlow(now,t){
@@ -357,29 +357,40 @@ function swFlow(now,t){
  };
 }
 function structureWatch(){
- const now=Date.now(),x=snapshot(),p=x.spot,m=info[1],a=closedCandles(1),last=a.at(-1);
- const fresh=p!==null&&x.historyAgeSeconds!=null&&x.historyAgeSeconds<45&&a.length>=21&&m&&now-(last.t+60)*1000<85000;
- let label,why,e={};const flow=x.flow,tot=flow.buyBTC+flow.sellBTC,share=fresh&&flow.coverageSeconds>=60&&tot>0?(flow.buyBTC-flow.sellBTC)/tot:null;
- if(!fresh){swTrack=null;label='Waiting for fresh trades or candles';why='There is not enough fresh evidence to track a zone. A feed gap resets the active observation.'}
- else {
+ const now=Date.now(),x=snapshot(),p=x.spot,flow=x.flow,tot=flow.buyBTC+flow.sellBTC,share=flow.coverageSeconds>=60&&tot>0?(flow.buyBTC-flow.sellBTC)/tot:null;
+ for(const f of [15,5,1]){
+  const m=info[f],a=closedCandles(f),last=a.at(-1),fresh=p!==null&&x.historyAgeSeconds!=null&&x.historyAgeSeconds<45&&a.length>=21&&m&&last&&now-(last.t+f*60)*1000<(f*60+25)*1000;
+  let label='Waiting for fresh data',why='Fresh trades and completed candles are required.',e={},t=swTracks[f];
+  if(!fresh){t=null}
+  else{
    const ranges=a.slice(-20).map(c=>c.h-c.l).sort((a,b)=>a-b),z=Math.max(2,ranges[10]*.25,p*.000025);
-   if(swTrack&&(now-swTrack.started>900000||swTrack.stage==='invalid'&&Math.abs(p-swTrack.v)>swTrack.zone*3||swTrack.stage==='approach'&&Math.abs(p-swTrack.v)>swTrack.zone*4))swTrack=null;
-   if(!swTrack){
-     const q=[{kind:'support',v:m.s[0],sign:1},{kind:'resistance',v:m.r[0],sign:-1}].filter(q=>Number.isFinite(q.v)).sort((a,b)=>Math.abs(p-a.v)-Math.abs(p-b.v))[0];
-     if(q&&Math.abs(p-q.v)<=3*z)swTrack={...q,zone:z,started:now,stage:'approach',testedAt:0};
+   if(t&&(now-t.started>Math.max(900000,f*3*60000)||t.stage==='invalid'&&Math.abs(p-t.v)>t.zone*3||t.stage==='approach'&&Math.abs(p-t.v)>t.zone*4))t=null;
+   if(!t){const q=[{kind:'support',v:m.s[0],sign:1},{kind:'resistance',v:m.r[0],sign:-1}].filter(q=>Number.isFinite(q.v)).sort((q,w)=>Math.abs(p-q.v)-Math.abs(p-w.v))[0];if(q&&Math.abs(p-q.v)<=3*z)t={...q,zone:z,started:now,stage:'approach',testedAt:0}}
+   if(!t){label='Between key zones';why='Price is not close enough to a tracked pivot. Watch the nearest support and resistance.'}
+   else{const d=(p-t.v)*t.sign,opposing=t.sign===1?m.r.find(v=>v>p):m.s.find(v=>v<p);
+    [label,why]=swAdvance(t,d,last,now,opposing,swFlow(now,t),f);
+    e={level:t.v,zone:t.zone,kind:t.kind,stage:t.stage,opposing:t.target??opposing??null,invalidation:t.v-t.sign*t.zone,entry:t.v+t.sign*t.zone,flowDeltaShare:share,relativeVolume:m.rv??null,bookBidShare:x.book&&x.book.bid+x.book.ask>0?x.book.bid/(x.book.bid+x.book.ask):null};
    }
-   if(!swTrack){label='Between tracked zones';why='Neither 1m pivot is close enough to call a test. Watch the nearest marked support and resistance on the charts.'}
-   else {
-     const t=swTrack,d=(p-t.v)*t.sign,opposing=t.sign===1?m.r.find(v=>v>p):m.s.find(v=>v<p);
-     [label,why]=swAdvance(t,d,last,now,opposing,swFlow(now,t));
-     e={level:t.v,zone:t.zone,kind:t.kind,stage:t.stage,opposing:t.target??opposing??null,invalidation:t.v-t.sign*t.zone,flowDeltaShare:share,relativeVolume:m.rv??null,bookBidShare:x.book&&x.book.bid+x.book.ask>0?x.book.bid/(x.book.bid+x.book.ask):null};
-   }
+  }
+  swTracks[f]=t;swResults[f]={state:label,reason:why,...e,trend:fresh?m.trend:null,fresh:!!fresh};
+  $('swTrend'+f).textContent=fresh?m.trend:'Trend unavailable';$('swTrend'+f).className=fresh&&m.trend.startsWith('Higher')?'up':fresh&&m.trend.startsWith('Lower')?'down':'';
+  $('swState'+f).textContent=label;$('swWhy'+f).textContent=why;
+  $('swLevels'+f).textContent=fresh?'S '+money(m.s[0])+' · R '+money(m.r[0])+(Number.isFinite(e.level)?' · Active '+money(e.level)+' ± '+money(e.zone):''):'Levels unavailable';
+  $('swVol'+f).textContent='RVOL '+(fresh?rvText(m):'—');
  }
- swTransition(label,why,e);
- $('swHeadline').textContent=label;$('swReason').textContent=why;$('swLevel').textContent=Number.isFinite(e.level)?money(e.level)+' ± '+money(e.zone):'—';
- $('swNext').textContent=money(e.opposing);$('swInvalid').textContent=Number.isFinite(e.invalidation)?money(e.invalidation)+' · 1m close '+(e.kind==='support'?'below':'above'):'—';
- $('swEvidence').textContent='60s executed delta: '+(share===null?'not ready':signed(share*100,1)+'%')+' · 1m RVOL: '+(fresh?rvText(m):'stale / waiting')+' · Resting bid share: '+(e.bookBidShare==null?'—':(e.bookBidShare*100).toFixed(1)+'%')+' (orders can disappear).';
- if($('swEvents').open)$('swLog').replaceChildren(...swEvents.map(v=>{const el=document.createElement('p');el.textContent=new Date(v.at).toLocaleTimeString()+' · '+v.state;return el}));
+ const q=swResults[1],t=swTracks[1];swTrack=t;swTransition(q.state,q.reason,{...q,timeframes:{15:swResults[15],5:swResults[5],1:q}});
+ const sign=t?.sign,trendDir=v=>v?.trend?.startsWith('Higher')?1:v?.trend?.startsWith('Lower')?-1:0,dirs=[trendDir(swResults[15]),trendDir(swResults[5])],conflict=!!sign&&dirs.includes(-sign),aligned=!!sign&&dirs.every(d=>d===sign),allFresh=[1,5,15].every(f=>swResults[f].fresh);
+ const confirmed=q.stage==='confirmed'&&Number.isFinite(p)&&Number.isFinite(q.entry)&&(p-q.entry)*sign>0;
+ const targetAhead=Number.isFinite(q.opposing)&&Number.isFinite(p)&&(q.opposing-p)*sign>0;
+ const opposingFlow=share!==null&&sign*share<-.15;
+ const ready=confirmed&&allFresh&&!conflict&&!opposingFlow&&share!==null&&targetAhead&&q.state==='Potential '+(sign===1?'bullish':'bearish')+' setup';
+ $('swHeadline').textContent=!allFresh?'Setup context incomplete':q.stage==='invalid'?'Setup invalidated':conflict?'Timeframes conflict · '+(sign===1?'bullish':'bearish')+' reaction':ready?'Conditional '+(sign===1?'UP':'DOWN')+' setup · '+(aligned?'trends aligned':'mixed broader trend'):q.state;
+ $('swReason').textContent=!allFresh?'Wait for fresh data across all three timeframes.':conflict?'At least one broader trend opposes the 1m hypothesis. '+q.reason:opposingFlow?'Executed flow opposes the 1m hypothesis. '+q.reason:ready?'1m retest confirmed; compare the entry reference, remaining distance to target and invalidation. Not a validated trade signal.':q.reason;
+ $('swLevel').textContent=Number.isFinite(q.entry)&&q.stage!=='invalid'?money(q.entry)+' · '+(sign===1?'close above':'close below')+(ready?' · confirmed':' · conditional'):'—';
+ $('swNext').textContent=Number.isFinite(q.opposing)&&q.stage!=='invalid'?money(q.opposing)+(targetAhead?' · review zone':' · reached / passed'):'—';
+ $('swInvalid').textContent=Number.isFinite(q.invalidation)?money(q.invalidation)+' · 1m close '+(sign===1?'below':'above'):'—';
+ $('swEvidence').textContent='60s executed delta: '+(share===null?'not ready':signed(share*100,1)+'%')+' · Resting bid share: '+(q.bookBidShare==null?'—':(q.bookBidShare*100).toFixed(1)+'%')+' (orders can disappear).';
+ if($('swEvents').open)$('swLog').replaceChildren(...swEvents.map(v=>{const el=document.createElement('p');el.textContent=new Date(v.at).toLocaleTimeString()+' · 1m · '+v.state;return el}));
 }
 setInterval(structureWatch,1000);
 </script></html>
