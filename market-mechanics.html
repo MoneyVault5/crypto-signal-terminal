@@ -164,7 +164,13 @@ async function refresh(){
  try{
   const results=await Promise.all(frames.map(async f=>{
    const requested=Date.now(),step=f*60;
-   const r=await fetch('https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity='+step,{cache:'no-store',signal:AbortSignal.timeout(7000)});
+   // Coinbase caches candle requests upstream for up to five minutes. A bounded
+   // time range, shared in 10-second buckets, gives us the current close without
+   // relying on browser cache settings or an ever-growing history response.
+   const end=Math.floor(requested/10000)*10000;
+   const start=end-step*240000;
+   const query=new URLSearchParams({granularity:String(step),start:new Date(start).toISOString(),end:new Date(end).toISOString()});
+   const r=await fetch('https://api.exchange.coinbase.com/products/BTC-USD/candles?'+query,{cache:'no-store',signal:AbortSignal.timeout(7000)});
    if(!r.ok)throw Error('Candles HTTP '+r.status);
    const raw=await r.json();if(!Array.isArray(raw)||!raw.length)throw Error('No candles');
    const rows=new Map();for(const row of raw){
@@ -245,7 +251,8 @@ mmLogout.onclick=()=>mmAction(mmLogout,async()=>{mmPause();const {error}=await m
 async function mmSave(){
  if(!mmEnabled||!mmSession||mmBusy||Date.now()-mmSaved<4800)return;
  const s=snapshot();
- if(s.spot==null||s.historyAgeSeconds==null||s.historyAgeSeconds>45){mmStatus('Capture waiting for fresh market data.');return;}
+ const last=closedCandles(1).at(-1);
+ if(s.spot==null||s.historyAgeSeconds==null||s.historyAgeSeconds>45||!last||Date.now()-(last.t+60)*1000>75000){mmStatus('Capture waiting for fresh trades and completed candles.');return;}
  mmBusy=true;
  try{
   s.structureObservation=typeof swCurrent!=='undefined'?swCurrent:null;
@@ -371,7 +378,7 @@ function structureWatch(){
  swTransition(label,why,e);
  $('swHeadline').textContent=label;$('swReason').textContent=why;$('swLevel').textContent=Number.isFinite(e.level)?money(e.level)+' ± '+money(e.zone):'—';
  $('swNext').textContent=money(e.opposing);$('swInvalid').textContent=Number.isFinite(e.invalidation)?money(e.invalidation)+' · 1m close '+(e.kind==='support'?'below':'above'):'—';
- $('swEvidence').textContent='60s executed delta: '+(share===null?'not ready':signed(share*100,1)+'%')+' · 1m RVOL: '+(Number.isFinite(e.relativeVolume)?e.relativeVolume.toFixed(2)+'×':'—')+' · Resting bid share: '+(e.bookBidShare==null?'—':(e.bookBidShare*100).toFixed(1)+'%')+' (orders can disappear).';
+ $('swEvidence').textContent='60s executed delta: '+(share===null?'not ready':signed(share*100,1)+'%')+' · 1m RVOL: '+(fresh?rvText(m):'stale / waiting')+' · Resting bid share: '+(e.bookBidShare==null?'—':(e.bookBidShare*100).toFixed(1)+'%')+' (orders can disappear).';
  if($('swEvents').open)$('swLog').replaceChildren(...swEvents.map(v=>{const el=document.createElement('p');el.textContent=new Date(v.at).toLocaleTimeString()+' · '+v.state;return el}));
 }
 setInterval(structureWatch,1000);
