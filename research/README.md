@@ -1,0 +1,5 @@
+# BTC Market Mechanics research
+`node research/feed-telemetry.test.cjs` checks timing and capture scheduling.
+`node research/directional-backtest.test.mjs` checks the offline evaluator with synthetic fixtures.
+`node research/directional-backtest.mjs /private/path/to/snapshots.json /path/to/finalized-kalshi-markets.json` uses owner-authorized snapshot exports and official finalized market outcomes. Do not commit either a private export or access credentials. The evaluator makes no return or edge claim. It measures out-of-sample direction and coverage, and compares them with a spot-vs-strike baseline on the same called windows; it does not model execution or fees.
+`coinbase-collector.mjs` is a read-only sampling prototype. It collects the latest trade and top quote from Coinbase Exchange, not venue settlement, candles, or executed trade flow. It activates no jobs. Before an always-on pilot, separately test secure-namespace grants, deduplication, retention and each project's usage budget. Never use owner authentication credentials for a collector.
