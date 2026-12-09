@@ -63,4 +63,26 @@ const fs=E.freeze(short,now);
 eq('bearish target',tick(fs,now+1000,{spot:49955}).targetHit,1);
 eq('bearish failed',tick(fs,w+241000,{spot:50030,lastClosed:{close:50030,closedAt:w+240000}}).state,'FAILED');
 
+
+const revived=w+361000;
+const gapClose={close:50025,closedAt:w+360000};
+const history=[
+ {close:49970,closedAt:w+240000},
+ {close:50022,closedAt:w+300000},
+ gapClose
+];
+const historyFail=tick(frozen,revived,{spot:50150,lastClosed:gapClose,closed1m:history.slice().reverse()});
+eq('earliest invalidation wins after recovery',historyFail.state,'FAILED');
+eq('first finalized close failure audited',historyFail.active.failureCloseAt,w+240000);
+eq('missing first close blocks later TP',tick(frozen,revived,{spot:50150,lastClosed:gapClose,closed1m:history.slice(1)}).state,'WAIT');
+eq('missing interior close blocks later TP',tick(frozen,revived,{spot:50150,lastClosed:gapClose,closed1m:[{...history[0],close:50020},gapClose]}).state,'WAIT');
+eq('new close pending within grace blocks TP',tick(frozen,w+243000,{spot:50150,lastClosed:a.lastClosed,closed1m:[]}).state,'WAIT');
+eq('completed valid close resumes TP',tick(frozen,w+243000,{spot:50150,lastClosed:{close:50027,closedAt:w+240000},closed1m:[]}).state,'TP');
+const w2=w+900000, t2=w2+20000;
+const nextWindow={...a,now:t2,sourceAt:t2-100,receivedAt:t2-50,lastClosed:{close:50022,closedAt:w2},
+ contract:{...a.contract,ticker:'KXBTC15M-26DEC091530-30',windowStart:w2,windowEnd:w2+900000},
+ frames:{...a.frames,1:{...a.frames[1],confirmedAt:w2-60000}}};
+eq('preceding contract confirmation cannot enter',E.evaluate(nextWindow).state,'ENTER_AT');
+eq('boundary close belongs to preceding contract',E.evaluate({...nextWindow,frames:{...nextWindow.frames,1:{...nextWindow.frames[1],confirmedAt:w2}}}).state,'ENTER_AT');
+eq('first completed candle of current window can confirm',E.evaluate({...nextWindow,now:w2+65000,sourceAt:w2+64900,receivedAt:w2+64950,lastClosed:{close:50022,closedAt:w2+60000},frames:{...nextWindow.frames,1:{...nextWindow.frames[1],confirmedAt:w2+60000}}}).state,'ENTER_NOW');
 console.log('Decision-engine tests passed');

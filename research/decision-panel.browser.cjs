@@ -90,6 +90,7 @@ const sample={now:curr,spot:50024,sourceAt:curr-100,receivedAt:curr-50,
    const writes=await page.evaluate(()=>window.__writes);
    assert.equal(writes.length,1);assert.equal(writes[0].name,'btc_mechanics_snapshots');
    assert.equal(writes[0].payload.decisionResearch.version,2);
+   assert.equal(writes[0].payload.decisionResearch.strategyBuild,"decision-validation-2026-12-09a");
    assert.ok(writes[0].payload.decisionResearch.events.some(e=>e.mode==='model'));
    await page.locator('#decisionClear').click();
    assert.ok(await page.locator('#decisionClear').isHidden());

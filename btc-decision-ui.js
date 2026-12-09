@@ -2,7 +2,7 @@
   const get = id => document.getElementById(id);
   const panel=get('decisionPanel'), take=get('decisionTake'), clear=get('decisionClear'), visual=get('decisionVisual'), audio=get('decisionAudio');
   if(!panel || !take || !clear || !visual || !audio)return;
-  const engine=window.BTCDecisionEngine, journal=window.BTCDecisionJournal?.create();
+  const engine=window.BTCDecisionEngine, journal=window.BTCDecisionJournal?.create({strategyBuild:engine?.strategyBuild===panel.dataset.build?engine?.strategyBuild:null});
   const sessionKey='btc-decision-scenario-v1';
   const price=n=>Number.isFinite(n)?n.toLocaleString('en-US',{style:'currency',currency:'USD'}):'—';
   const set=(id,value)=>{const e=get(id); if(e&&e.textContent!==value)e.textContent=value;};
@@ -91,7 +91,7 @@
     for(const hit of hits)journal.observe({status,mode,setupId:levels?.setupId,side:levels?.side,sourceFrame:1,strength:levels?.strength,targets:levels?.targets,
       entryPrice:levels?.entry,targetPrice:hit?levels?.targets?.[hit-1]:levels?.targets?.[0],
       targetHit:hit,invalidationPrice:levels?.invalidation,spot:x.spot,markSpot:levels?.observedSpot,
-      sourceAtMs:x.sourceAt,receivedAtMs:x.receivedAt,candleCloseAt:x.lastClosed?.closedAt,
+      sourceAtMs:x.sourceAt,receivedAtMs:x.receivedAt,candleCloseAt:levels?.failureCloseAt??x.lastClosed?.closedAt,
       ticker:levels?.contract?.ticker,windowStartMs:levels?.contract?.windowStart,windowEndMs:levels?.contract?.windowEnd,strike:levels?.contract?.strike},x.now);
   }
 

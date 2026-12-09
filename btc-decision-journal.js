@@ -71,7 +71,7 @@
       const throughSequence = events.at(-1)?.sequence ?? 0;
       highestPrepared = Math.max(highestPrepared,throughSequence);
       return {
-        version:2, source:'browser', runId, throughSequence, overflowTotal, clearedTotal,
+        version:2, strategyBuild:opts.strategyBuild==='decision-validation-2026-12-09a'?opts.strategyBuild:null, source:'browser', runId, throughSequence, overflowTotal, clearedTotal,
         latestDiscardedSequence:oldestDiscarded, pendingAfterBatch:buffer.length-events.length,
         events
       };

@@ -1,7 +1,7 @@
 /* Pure BTC spot-scenario decision logic. No orders, fills or probabilities. */
 (function(root,factory){const api=factory();if(typeof module==='object'&&module.exports)module.exports=api;else root.BTCDecisionEngine=api;})(globalThis,function(){
 'use strict';
-const W=900000,FRESH=10000,STALE=30000,MIN_REMAINING=60000,CONFIRM_MAX=90000,MIN_SPOT_REWARD_RISK=1;
+const W=900000,FRESH=10000,STALE=30000,MIN_REMAINING=60000,CONFIRM_MAX=90000,MIN_SPOT_REWARD_RISK=1,CLOSE_GRACE=15000,MINUTE=60000;
 const num=Number.isFinite, price=v=>num(v)&&v>0;
 const status={WAIT:'WAIT',NO_ENTRY:'NO ENTRY',ENTER_AT:'ENTER AT',ENTER_NOW:'ENTER NOW',HOLD:'HOLD',TP:'EXIT NOW — TAKE PROFIT',FAILED:'EXIT NOW — SETUP FAILED',REVERSAL:'EXIT NOW — REVERSAL',STALE:'DATA STALE',EXPIRED:'SETUP EXPIRED'};
 const sign=x=>x==='UP'?1:x==='DOWN'?-1:0;
@@ -47,7 +47,7 @@ function evaluate(input){
  const existsFlow=num(flowShare)&&Math.abs(flowShare)<=1;
  const flow=existsFlow?dir*flowShare:null;
  const aligned=trends.every(x=>x===dir), conflict=trends.some(x=>x===-dir);
- const freshConfirm=freshConfirmation(q,lastClosed,now), reference=(spot-q.entry)*dir>=0?spot:q.entry;
+ const freshConfirm=freshConfirmation(q,lastClosed,now)&&!!contract&&q.confirmedAt>contract.windowStart, reference=(spot-q.entry)*dir>=0?spot:q.entry;
  const risk=(reference-q.invalidation)*dir,reward=targets.length?(targets[0]-reference)*dir:NaN;
  const spotRewardRisk=risk>0&&reward>0?reward/risk:null;
  base={...base,side,entry:q.entry,invalidation:q.invalidation,targets,setupId,observedSpot:spot,spotRewardRisk,
@@ -62,7 +62,7 @@ function evaluate(input){
  if(spotRewardRisk===null||spotRewardRisk<MIN_SPOT_REWARD_RISK)
   return result('NO_ENTRY','The distance to the first pivot is smaller than the distance to spot invalidation. This is not contract reward-to-risk.',base);
  if(!freshConfirm||(lastClosed.close-q.entry)*dir<0||(spot-q.entry)*dir<0)
-  return result('ENTER_AT','Watch the entry level; wait for a fresh confirmed 1m retest and completed candle at or beyond it.',base);
+  return result('ENTER_AT','Watch the entry level; wait for a confirmed 1m retest in this Kalshi window and a completed candle at or beyond it.',base);
  if(flow===null||flow<.10||!trends.some(x=>x===dir))return result('WAIT','The 1m level held, but executed flow and at least one broader timeframe do not corroborate it yet.',base);
  return result('ENTER_NOW','The confirmed 1m retest, spot and executed flow support this scenario. These are BTC spot levels, not a contract fill or guaranteed result.',base);
 }
@@ -73,8 +73,8 @@ function freeze(signal,now,observedSpot=signal?.observedSpot){
  return Object.freeze({setupId,side,entry,targets:Object.freeze([...targets]),invalidation,contract:Object.freeze({...contract}),openedAt:now,observedSpot:price(observedSpot)?observedSpot:null,spotRewardRisk,progress:0,terminal:null,strength});
 }
 function advance(active,input){
- const {now,spot,lastClosed,frames,flowShare}=input||{};
- if(!active||!sign(active.side)||!price(active.invalidation)||!Array.isArray(active.targets)||!active.targets.length||!num(active.contract?.windowEnd))return evaluate(input);
+ const {now,spot,lastClosed,closed1m,frames,flowShare}=input||{};
+ if(!active||!sign(active.side)||!price(active.invalidation)||!Array.isArray(active.targets)||!active.targets.length||!num(active.openedAt)||!num(active.contract?.windowEnd))return evaluate(input);
  const dir=sign(active.side), next=(a)=>a.targets[a.progress]??null;
  const show=(state,reason,a=active,hit=null,reachedTargets=[])=>result(state,reason,{
   active:a,side:a.side,entry:a.entry,invalidation:a.invalidation,targets:a.targets,setupId:a.setupId,strength:a.strength,observedSpot:a.observedSpot??null,spotRewardRisk:a.spotRewardRisk??null,
@@ -92,12 +92,28 @@ function advance(active,input){
  if(active.terminal){const {state,reason,hit}=active.terminal;return show(state,reason,active,hit??null);}
  if(input?.contract?.source==='kalshi'&&getContract(input.contract,now)?.ticker&&getContract(input.contract,now).ticker!==active.contract.ticker)
   return show('WAIT','The active market identifier differs from the frozen setup. No exit judgement.');
- const newerClose=closed(lastClosed,now)&&lastClosed.closedAt>active.openedAt;
- if(newerClose&&(lastClosed.close-active.invalidation)*dir<0)
-  return end('FAILED','A completed 1m candle closed beyond the original invalidation. No simulated fill.');
+ // Check the whole post-mark candle path before considering a later spot touch.
+ const firstClose=(Math.floor(active.openedAt/MINUTE)+1)*MINUTE;
+ const byClose=new Map();
+ for(const c of [...(Array.isArray(closed1m)?closed1m:[]),lastClosed]){
+  if(!price(c?.close)||!num(c.closedAt)||c.closedAt%MINUTE!==0||c.closedAt<firstClose||c.closedAt>now)continue;
+  if(!byClose.has(c.closedAt))byClose.set(c.closedAt,c.close);
+  else if(byClose.get(c.closedAt)!==c.close)byClose.set(c.closedAt,null);
+ }
+ let checkedClose=null;
+ for(let at=firstClose;at<=now;at+=MINUTE){
+  const c=byClose.get(at);
+  if(!price(c))return show('WAIT',now-at>=CLOSE_GRACE?
+   'A required completed 1m candle after the mark is missing or inconsistent. No later target can be scored until the gap is resolved.':
+   'Waiting for the newly completed 1m candle to finalize before evaluating targets.');
+  if((c-active.invalidation)*dir<0)
+   return end('FAILED','A completed 1m candle closed beyond the original invalidation. No simulated fill.',{...active,failureCloseAt:at});
+  checkedClose={close:c,closedAt:at};
+ }
+ const newerClose=closed(checkedClose,now);
  const opposite=frames?.[1];
- if(newerClose&&opposite?.fresh&&freshConfirmation(opposite,lastClosed,now)&&sign(direction(opposite))===-dir&&price(opposite.entry)&&
-    (lastClosed.close-opposite.entry)*dir<=0&&frames?.[5]?.fresh&&trend(frames[5])===-dir&&
+ if(newerClose&&opposite?.fresh&&freshConfirmation(opposite,checkedClose,now)&&opposite.confirmedAt>active.openedAt&&sign(direction(opposite))===-dir&&price(opposite.entry)&&
+    (checkedClose.close-opposite.entry)*dir<=0&&frames?.[5]?.fresh&&trend(frames[5])===-dir&&
     num(flowShare)&&Math.abs(flowShare)<=1&&flowShare*dir<=-.25)
   return end('REVERSAL','Confirmed opposing 1m structure, 5m trend and executed flow. No simulated fill.');
  if((spot-active.invalidation)*dir<0)
@@ -112,6 +128,5 @@ function advance(active,input){
  if(n>0&&(spot-active.targets[n-1])*dir>=0)return show('TP','Spot remains beyond TP'+n+'. No fill or P&L is assumed.',active,n);
  return show('HOLD','The original scenario remains active; the frozen invalidation and next pivot still apply.');
 }
-return Object.freeze({evaluate,freeze,advance,dataState});
+return Object.freeze({evaluate,freeze,advance,dataState,strategyBuild:'decision-validation-2026-12-09a'});
 });
-
