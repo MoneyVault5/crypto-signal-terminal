@@ -5,7 +5,7 @@ const {readFile}=require('node:fs/promises');
 const path=require('node:path');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const root=path.resolve(__dirname,'..');
-const files=new Set(['market-mechanics.html','decision-engine.js','btc-decision-journal.js','btc-decision-ui.js']);
+const files=new Set(['market-mechanics.html','decision-engine.js','btc-decision-journal.js','btc-decision-ui.js','btc-paper-validation.js']);
 const server=createServer(async (req,res)=>{
  const file=new URL(req.url,'http://localhost').pathname.slice(1);
  if(!files.has(file)){res.writeHead(404).end();return;}
@@ -47,6 +47,17 @@ const sample={now:curr,spot:50024,sourceAt:curr-100,receivedAt:curr-50,
    assert.equal(await page.locator('#swFrames > div').count(),3);
    assert.equal(await page.evaluate(()=>document.querySelector('#swFrames').nextElementSibling.id),'decisionPanel');
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+   await page.locator('#decisionPractice').click();
+   assert.equal(await page.locator('#demoHeadline').innerText(),'WAIT');
+   for(const expected of ['ENTER AT $50,020.00 — UP','ENTER NOW — UP','HOLD','TAKE PROFIT NOW — TP1','TAKE PROFIT NOW — TP2','TAKE PROFIT NOW — TP3']){
+    await page.locator('#demoNext').click();assert.equal(await page.locator('#demoHeadline').innerText(),expected);
+   }
+   await page.locator('#demoReset').click();
+   for(let i=0;i<3;i++)await page.locator('#demoNext').click();
+   await page.locator('#demoFail').click();
+   assert.equal(await page.locator('#demoHeadline').innerText(),'EXIT NOW — SETUP FAILED');
+   await page.getByRole('button',{name:'Back to live'}).click();
+   assert.equal(await page.evaluate(()=>window.BTCDecisionUI.prepareResearch().events.length),0);
    await update({...sample,sourceAt:curr-31000});
    assert.equal(await state(),'STALE');assert.match(await page.locator('#decisionFresh').innerText(),/stale/);
    await update({...sample,sourceAt:curr-15000});
@@ -92,6 +103,8 @@ const sample={now:curr,spot:50024,sourceAt:curr-100,receivedAt:curr-50,
    assert.equal(writes[0].payload.decisionResearch.version,2);
    assert.equal(writes[0].payload.decisionResearch.strategyBuild,"decision-validation-2026-12-09a");
    assert.ok(writes[0].payload.decisionResearch.events.some(e=>e.mode==='model'));
+   assert.ok(writes[0].payload.decisionResearch.events.some(e=>e.decisionId&&e.evidence?.engineInputs?.frames?.[1]?.confirmedAt));
+   assert.ok(Buffer.byteLength(JSON.stringify(writes[0].payload))<11000);
    await page.locator('#decisionClear').click();
    assert.ok(await page.locator('#decisionClear').isHidden());
    await page.locator('#mmCapture').click();

@@ -51,8 +51,15 @@
       if (buffer.length >= capacity) {
         const lost = buffer.shift(); oldestDiscarded = lost.sequence; overflowTotal++;
       }
+      const seq=++sequence;
+      let evidence=null;
+      try {
+        const raw=typeof input.evidence==='function'?input.evidence({decisionId:runId+':'+seq,setupId:setup?runId+':s'+setup:null}):null;
+        if(raw&&raw.version===1){const packed=JSON.stringify(raw);if(packed.length<=6500)evidence=Object.freeze(JSON.parse(packed));}
+      }catch{}
       buffer.push(Object.freeze({
-        sequence: ++sequence,
+        sequence: seq,
+        ...(evidence?{decisionId:runId+':'+seq,evidence}:{}),
         observedAtMs: now,
         status, mode, setup, side, timeframeMinutes, targetHit, strength,
         ticker, windowStartMs:ticker?windowStartMs:null, windowEndMs:ticker?windowEndMs:null, strike:ticker?num(input.strike):null,
@@ -66,8 +73,20 @@
       }));
       return true;
     }
-    function prepare() {
-      const events = buffer.slice(0,maxBatch);
+    function prepare(maxBytes=Number.POSITIVE_INFINITY) {
+      const events=[];
+      let used=430;
+      const length=row=>new TextEncoder().encode(JSON.stringify(row)).length*1.10+75;
+      for(const event of buffer.slice(0,maxBatch)){
+        let candidate=event, cost=length(candidate);
+        if(used+cost>maxBytes&&events.length===0&&event.evidence){
+          const {evidence,...rest}=event;
+          candidate={...rest,evidenceOmitted:'snapshot_budget'};
+          cost=length(candidate);
+        }
+        if(used+cost>maxBytes)break;
+        events.push(candidate);used+=cost;
+      }
       const throughSequence = events.at(-1)?.sequence ?? 0;
       highestPrepared = Math.max(highestPrepared,throughSequence);
       return {

@@ -30,7 +30,7 @@ timerTime=13000;fw.check();assert.equal(fw.ready(),false);assert.equal(links,1);
 tasks[0].fn();assert.equal(instances.length,2);instances[0].onmessage({data:'{"ok":true}'});assert.equal(fw.ready(),false);
 instances[1].onopen();instances[1].onmessage({data:'{"ok":true}'});assert.equal(fw.ready(),true);
 
-let now=t+4800,writes=0;const control={textContent:''};const c=vm.createContext({Date:class extends Date{static now(){return now}},document:{visibilityState:'visible'},window:{},Math,Number,
+let now=t+4800,writes=0;const control={textContent:''};const c=vm.createContext({Date:class extends Date{static now(){return now}},document:{visibilityState:'visible'},window:{},Math,Number,TextEncoder,
  mmEnabled:true,mmSession:{},mmBusy:false,mmAttemptBucket:-1,mmSaved:0,mmCapture:control,
  snapshot:()=>({spot:50000,historyAgeSeconds:1,flow:{coverageSeconds:0}}),closedCandles:()=>[{t:t/1000-60}],
  spotTiming:()=>({kraken:null}),strike:()=>NaN,targetMeta:null,targetWindow:t,mmStatus:()=>{},mmPause:()=>{},mmError:x=>x.message,
