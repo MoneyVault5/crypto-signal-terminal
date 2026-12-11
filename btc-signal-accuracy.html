@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en"><head>
+ <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+ <meta name="referrer" content="no-referrer"><title>BTC Signal Accuracy</title>
+ <style>
+  body{margin:0;background:#0c141e;color:#e4edf6;font-family:system-ui,sans-serif}
+  main{width:min(1140px,100%);margin:auto;padding:1rem;box-sizing:border-box}
+  a{color:#a6d7fd}p{line-height:1.5}
+ </style>
+</head>
+<body><main>
+ <a href="./market-mechanics.html">← Back to live terminal</a>
+ <section id="accuracy"><h1>BTC signal accuracy</h1><p>Open the report from the live terminal to view its current private observation set. Nothing is loaded directly into this page.</p></section>
+</main>
+<script src="./btc-signal-accuracy.js?v=accuracy-v1"></script>
+<script>
+const token=location.hash.slice(1);
+if(token){
+ history.replaceState(null,'',location.pathname+location.search);
+ const data=window.BTCSignalAccuracy?.takeSession(token);
+ if(data)window.BTCSignalAccuracy.render(document.getElementById('accuracy'),{...data.opts,records:data.records});
+}
+</script>
+</body></html>
