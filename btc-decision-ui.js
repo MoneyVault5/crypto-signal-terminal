@@ -195,7 +195,7 @@
     const quality=engine.dataState(x);
     set('decisionFresh','Coinbase '+quality+(Number.isFinite(age)&&x.sourceAt>0&&x.receivedAt>0?' · '+Math.round(age/1000)+'s':''));
     panel.dataset.side=l.side??'';
-    set('decisionSpot',Number.isFinite(x.spot)?'BTC spot '+price(x.spot):'BTC spot unavailable');
+    if(!get('decisionSpot')?.hasAttribute('data-live-spot'))set('decisionSpot',Number.isFinite(x.spot)?'BTC spot '+price(x.spot):'BTC spot unavailable');
     const contract=active?(r.contract??active.contract):s.contract;
     set('decisionContract',officialText(contract,x.now));
     set('decisionQuote',quoteText(contractQuote(x,contract),x.now));

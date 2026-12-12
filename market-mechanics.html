@@ -11,6 +11,8 @@
 #swLevel,#swNext,#swInvalid{font-weight:650;font-variant-numeric:tabular-nums}
 #charts{align-items:start}
 #charts .card{min-width:0}
+.chart-stack{position:relative}
+#charts .chart-stack canvas+canvas{position:absolute;inset:0;height:100%;pointer-events:none}
 #charts input[type=range]{width:clamp(64px,8vw,104px);padding:0}
 #charts label{margin:2px 0;white-space:nowrap}
 #charts small{display:block;line-height:1.35;margin-top:3px}
@@ -61,7 +63,7 @@
 </style>
 <main><header><div><h1>BTC Market Mechanics</h1><small>Coinbase BTC-USD · analysis only · no trade execution</small></div><span id="status" role="status">Connecting…</span><a style="color:#93c5fd" href="./">Original terminal</a></header>
 <div class="grid summary-grid"><div class="card"><small>Spot price</small><div class="value" id="price">—</div></div><div class="card"><small>Price to beat · current 15m window</small><div style="margin:6px 0"><select id="targetMode" aria-label="Target source" style="background:#202c3b;color:white;padding:7px;border-radius:6px;width:100%"><option value="kalshi">Kalshi automatic</option><option value="poly">Polymarket global automatic</option><option value="manual">Manual</option></select></div><form id="strikeForm" style="display:flex;gap:6px;flex-wrap:wrap"><input id="strike" aria-label="Price to beat" type="number" min=".01" step=".01" required placeholder="Enter reference" style="flex:1;min-width:100px"><button type="submit">Apply</button><button type="button" id="clearStrike">Clear</button></form><small id="strikeStatus" role="status" style="display:block"></small><small id="distance">Spot difference —</small></div><div class="card"><small>Next UTC quarter-hour boundary</small><div class="value" id="clock">—</div><small>Quarter-hour clock · verify venue expiry</small></div></div>
-<section class="card" id="structureWatch"><header><div><small>LIVE STRUCTURE WATCH · updates every second · <a class="decisionJump" href="#decisionPanel">Jump to decision</a></small><h2 style="margin:4px 0">Multi-timeframe structure</h2></div><button id="swReset" type="button">Reset observations</button></header><div class="grid" id="swFrames"><div class="swTile"><small>15 MIN · MARKET DIRECTION</small><b id="swTrend15">—</b><strong id="swState15">Collecting data…</strong><p id="swWhy15"></p><small id="swLevels15">—</small><small id="swVol15">—</small></div><div class="swTile"><small>5 MIN · SETUP &amp; CONFIRMATION</small><b id="swTrend5">—</b><strong id="swState5">Collecting data…</strong><p id="swWhy5"></p><small id="swLevels5">—</small><small id="swVol5">—</small></div><div class="swTile"><small>1 MIN · ENTRY TIMING</small><b id="swTrend1">—</b><strong id="swState1">Collecting data…</strong><p id="swWhy1"></p><small id="swLevels1">—</small><small id="swVol1">—</small></div></div><div class="decisionPanel" id="decisionPanel" data-release="market-mechanics-2026-12-09b" data-build="decision-validation-2026-12-09a" data-state="WAIT"><div class="decisionPrimary"><strong class="decisionHeadline" id="decisionHeadline" role="status" aria-atomic="true">WAIT</strong><small>EXPERIMENTAL · PAPER ONLY</small></div><div class="decisionMeta"><small id="decisionSpot">BTC spot unavailable</small><small id="decisionContract">Official Kalshi strike unavailable</small><small id="decisionFresh">Coinbase age unavailable</small></div><div id="decisionFlow" style="margin:6px 0;max-width:640px"><div style="display:flex;justify-content:space-between;gap:8px;font-size:14px;font-weight:800"><span id="decisionFlowBuy" style="color:#39ff75">BUY —</span><small>Executed volume · 60s</small><span id="decisionFlowSell" style="color:#ff6578">SELL —</span></div><div id="decisionFlowBar" style="display:flex;height:12px;background:#334155;border-radius:6px;overflow:hidden;margin:4px 0"><div id="decisionFlowBuyBar" style="background:#39ff75;width:0%"></div><div id="decisionFlowSellBar" style="background:#ff405b;width:0%"></div></div><small id="decisionFlowNote">Collecting live trade coverage…</small></div><p id="decisionReason">Collecting current market evidence.</p><section id="confluencePanel" aria-label="Experimental BTC confluence">
+<section class="card" id="structureWatch"><header><div><small>LIVE STRUCTURE WATCH · updates every second · <a class="decisionJump" href="#decisionPanel">Jump to decision</a></small><h2 style="margin:4px 0">Multi-timeframe structure</h2></div><button id="swReset" type="button">Reset observations</button></header><div class="grid" id="swFrames"><div class="swTile"><small>15 MIN · MARKET DIRECTION</small><b id="swTrend15">—</b><strong id="swState15">Collecting data…</strong><p id="swWhy15"></p><small id="swLevels15">—</small><small id="swVol15">—</small></div><div class="swTile"><small>5 MIN · SETUP &amp; CONFIRMATION</small><b id="swTrend5">—</b><strong id="swState5">Collecting data…</strong><p id="swWhy5"></p><small id="swLevels5">—</small><small id="swVol5">—</small></div><div class="swTile"><small>1 MIN · ENTRY TIMING</small><b id="swTrend1">—</b><strong id="swState1">Collecting data…</strong><p id="swWhy1"></p><small id="swLevels1">—</small><small id="swVol1">—</small></div></div><div class="decisionPanel" id="decisionPanel" data-release="market-mechanics-2026-12-12a" data-build="decision-validation-2026-12-09a" data-state="WAIT"><div class="decisionPrimary"><strong class="decisionHeadline" id="decisionHeadline" role="status" aria-atomic="true">WAIT</strong><small>EXPERIMENTAL · PAPER ONLY</small></div><div class="decisionMeta"><small id="decisionSpot" data-live-spot>BTC spot unavailable</small><small id="decisionContract">Official Kalshi strike unavailable</small><small id="decisionFresh">Coinbase age unavailable</small></div><div id="decisionFlow" style="margin:6px 0;max-width:640px"><div style="display:flex;justify-content:space-between;gap:8px;font-size:14px;font-weight:800"><span id="decisionFlowBuy" style="color:#39ff75">BUY —</span><small>Executed volume · 60s</small><span id="decisionFlowSell" style="color:#ff6578">SELL —</span></div><div id="decisionFlowBar" style="display:flex;height:12px;background:#334155;border-radius:6px;overflow:hidden;margin:4px 0"><div id="decisionFlowBuyBar" style="background:#39ff75;width:0%"></div><div id="decisionFlowSellBar" style="background:#ff405b;width:0%"></div></div><small id="decisionFlowNote">Collecting live trade coverage…</small></div><p id="decisionReason">Collecting current market evidence.</p><section id="confluencePanel" aria-label="Experimental BTC confluence">
 <div class="confluenceTop"><small>EXPERIMENTAL BTC SPOT · independent of Kalshi pricing</small><strong id="conInstruction">WAIT</strong></div>
 <div class="confluenceScores"><b id="conLong">LONG · waiting</b><b id="conShort">SHORT · waiting</b></div>
 <small>Grades show technical evidence, not win probability. The frozen instruction above is unchanged.</small>
@@ -77,13 +79,14 @@
 <script src="./decision-engine.js?v=decision-validation-2026-12-09a"></script>
 <script src="./btc-decision-journal.js?v=market-mechanics-2026-12-09b"></script>
 <script src="./btc-paper-validation.js?v=market-mechanics-2026-12-09b"></script>
-<script src="./btc-decision-ui.js?v=market-mechanics-2026-12-09b"></script>
+<script src="./btc-decision-ui.js?v=market-mechanics-2026-12-12a"></script>
 <script src="./confluence-score.js?v=2026-12-11a"></script>
 <script src="./btc-signal-tracker.js?v=2026-12-11a"></script>
 <script src="./btc-signal-accuracy.js?v=2026-12-11a"></script>
 <script src="./btc-confluence-ui.js?v=2026-12-11a"></script>
 <script>
-const $=id=>document.getElementById(id), money=n=>Number.isFinite(n)?n.toLocaleString('en-US',{style:'currency',currency:'USD'}):'—', frames=[1,5,15], data={}, info={}, views={}, trades=[];let spot=NaN,lastTrade=0,book=null,bookAt=0,flowStart=0,historyAt=0,errors='', lastHistory=0;
+const dollars=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'});
+const $=id=>document.getElementById(id), money=n=>Number.isFinite(n)?dollars.format(n):'—', frames=[1,5,15], data={}, info={}, views={}, trades=[];let spot=NaN,lastTrade=0,book=null,bookAt=0,flowStart=0,historyAt=0,errors='', lastHistory=0;
 let targetMeta=null,appliedStrike=NaN, targetWindow=Math.floor(Date.now()/900000)*900000, targetSource='manual', targetRequest=0,targetBusy=false,targetLastPoll=0,targetEnd=targetWindow+900000;
 const strike=()=>Math.floor(Date.now()/900000)*900000===targetWindow?appliedStrike:NaN;
 const mode=$('targetMode');try{mode.value=localStorage.getItem('mechanicsTargetMode')||'kalshi'}catch{}
@@ -155,7 +158,7 @@ async function pollTarget(){
 }
 
 resetTarget();
-for(const f of frames){let card=document.createElement('section');card.className='card';card.innerHTML='<header><b>'+f+'m · '+({1:'Price action',5:'Structure',15:'Context'}[f])+'</b><label>Bars <input type="range" min="20" max="120" value="60" id="z'+f+'"></label></header><canvas id="c'+f+'"></canvas><small id="m'+f+'">Loading candles…</small>'; $('charts').append(card);views[f]=60;$('z'+f).oninput=e=>{views[f]=+e.target.value;draw(f)}}
+for(const f of frames){let card=document.createElement('section');card.className='card';card.innerHTML='<header><b>'+f+'m · '+({1:'Price action',5:'Structure',15:'Context'}[f])+'</b><label>Bars <input type="range" min="20" max="120" value="60" id="z'+f+'"></label></header><div class="chart-stack"><canvas id="c'+f+'"></canvas><canvas id="liveC'+f+'" aria-hidden="true"></canvas></div><small id="m'+f+'">Loading candles…</small>'; $('charts').append(card);views[f]=60;$('z'+f).oninput=e=>{views[f]=+e.target.value;draw(f)}}
 function pivots(a){let hi=[],lo=[];for(let i=2;i<a.length-2;i++){let w=a.slice(i-2,i+3);if(w.every(x=>x===a[i]||a[i].h>x.h))hi.push(a[i].h);if(w.every(x=>x===a[i]||a[i].l<x.l))lo.push(a[i].l)}return{hi,lo}}
 function closedCandles(f){return (data[f]||[]).filter(c=>c.final===true)}
 function relativeVolume(a,f,seenAt,now=Date.now()){
@@ -171,18 +174,39 @@ function relativeVolume(a,f,seenAt,now=Date.now()){
 }
 function rvText(m){return m?.rv==null?(m?.rvStatus||'waiting for candles'):(m.rv>0&&m.rv<.005?'<0.01×':m.rv.toFixed(2)+'×')}
 function metrics(f){let a=closedCandles(f);if(a.length<21)return null;let p=pivots(a),h=p.hi.slice(-2),l=p.lo.slice(-2),trend=h.length===2&&l.length===2?(h[1]>h[0]&&l[1]>l[0]?'Higher highs / higher lows':h[1]<h[0]&&l[1]<l[0]?'Lower highs / lower lows':'Mixed / consolidation'):'Insufficient pivots',last=a.at(-1),ref=coinbaseQuality(Date.now()).state==='fresh'&&Number.isFinite(spot)?spot:last.c;return{trend,...relativeVolume(a,f,historyAt),s:[...new Set([...p.lo,...p.hi].filter(x=>x<ref))].sort((a,b)=>b-a).slice(0,3),r:[...new Set([...p.lo,...p.hi].filter(x=>x>ref))].sort((a,b)=>a-b).slice(0,3),last:last.c}}
-function draw(f){
- let cv=$('c'+f),a=(data[f]||[]).slice(-views[f]);if(!a.length)return;
- let rect=cv.getBoundingClientRect(),d=devicePixelRatio||1,w=rect.width,h=rect.height;if(w<100||h<100)return;
- cv.width=w*d;cv.height=h*d;let ctx=cv.getContext('2d');ctx.scale(d,d);
- let gutter=Math.min(132,Math.max(96,w*.32)),pw=w-gutter,ph=h-58,top=8,bottom=top+ph;
- let low=Math.min(...a.map(c=>c.l)),high=Math.max(...a.map(c=>c.h)),pad=(high-low||1)*.08;low-=pad;high+=pad;
- let y=v=>top+(high-v)/(high-low)*ph,dx=pw/a.length,maxv=Math.max(1,...a.map(c=>Number.isFinite(c.v)?c.v:0));
- ctx.font='10px system-ui';
- for(let i=0;i<5;i++){let v=high-(high-low)*i/4;ctx.strokeStyle='#293548';ctx.beginPath();ctx.moveTo(0,y(v));ctx.lineTo(pw,y(v));ctx.stroke();ctx.fillStyle='#8290a2';ctx.fillText(v.toFixed(0),3,y(v)+11)}
-  // The tinted band is the fixed 1m structure zone, not a liquidity heatmap.
+const chartCache={}, chartNodes={};
+for(const f of frames)chartNodes[f]={base:$('c'+f),overlay:$('liveC'+f),caption:$('m'+f)};
+function drawCandle(ctx,c,i,g){
+ const {dx,y,h,maxv}=g,x=(i+.5)*dx;
+ ctx.fillStyle=ctx.strokeStyle=c.c>=c.o?'#22c55e':'#ef4444';
+ ctx.beginPath();ctx.moveTo(x,y(c.h));ctx.lineTo(x,y(c.l));ctx.stroke();
+ ctx.fillRect(x-dx*.32,Math.min(y(c.o),y(c.c)),dx*.64,Math.max(1,Math.abs(y(c.o)-y(c.c))));
+ if(Number.isFinite(c.v)){ctx.globalAlpha=.6;ctx.fillRect(x-dx*.32,h-5-40*c.v/maxv,dx*.64,40*c.v/maxv);ctx.globalAlpha=1}
+}
+function draw(f,liveOnly=false,fresh=coinbaseQuality(Date.now()).state==='fresh'){
+ const {base,overlay,caption}=chartNodes[f],last=data[f]?.at(-1);if(!last)return;
+ let g=chartCache[f];
+ // The WebSocket changes only the open candle. Rebuild the background for new
+ // candle windows, scale/viewport changes, and the existing analytical refresh.
+ if(!liveOnly||!g||g.last!==last||g.fresh!==fresh||
+    last.l<g.low||last.h>g.high||(fresh&&(spot<g.low||spot>g.high))){
+  const a=data[f].slice(-views[f]),rect=base.getBoundingClientRect(),d=devicePixelRatio||1,w=rect.width,h=rect.height;
+  if(w<100||h<100)return;
+  const bw=Math.round(w*d),bh=Math.round(h*d);
+  for(const cv of [base,overlay]){if(cv.width!==bw)cv.width=bw;if(cv.height!==bh)cv.height=bh}
+  const ctx=base.getContext('2d');ctx.setTransform(d,0,0,d,0,0);ctx.clearRect(0,0,w,h);
+  const gutter=Math.min(132,Math.max(96,w*.32)),pw=w-gutter,ph=h-58,top=8,bottom=top+ph;
+  let low=Math.min(...a.map(c=>c.l)),high=Math.max(...a.map(c=>c.h));
+  if(fresh){low=Math.min(low,spot);high=Math.max(high,spot)}
+  const pad=(high-low||1)*.08;low-=pad;high+=pad;
+  const y=v=>top+(high-v)/(high-low)*ph,dx=pw/a.length,maxv=Math.max(1,...a.map(c=>Number.isFinite(c.v)?c.v:0));
   const active=typeof swResults!=='undefined'?swResults[f]:null;
-  if(active?.stage!=='invalid'&&Number.isFinite(active?.level)&&coinbaseQuality(Date.now()).state==='fresh'){
+  const m=liveOnly&&g?g.m:(info[f]=metrics(f));
+  g=chartCache[f]={w,h,d,gutter,pw,top,bottom,low,high,dx,y,maxv,last,count:a.length,fresh,m};
+  ctx.font='10px system-ui';ctx.textBaseline='alphabetic';
+  for(let i=0;i<5;i++){const v=high-(high-low)*i/4;ctx.strokeStyle='#293548';ctx.beginPath();ctx.moveTo(0,y(v));ctx.lineTo(pw,y(v));ctx.stroke();ctx.fillStyle='#8290a2';ctx.fillText(v.toFixed(0),3,y(v)+11)}
+  // The tinted band is the fixed 1m structure zone, not a liquidity heatmap.
+  if(active?.stage!=='invalid'&&Number.isFinite(active?.level)&&fresh){
     const bandLow=Math.max(low,active.level-active.zone),bandHigh=Math.min(high,active.level+active.zone);
     if(bandHigh>=bandLow){
       const support=active.kind==='support';
@@ -195,11 +219,14 @@ function draw(f){
       ctx.setLineDash([]);
     }
   }
-  a.forEach((c,i)=>{let x=(i+.5)*dx;ctx.fillStyle=ctx.strokeStyle=c.c>=c.o?'#22c55e':'#ef4444';ctx.beginPath();ctx.moveTo(x,y(c.h));ctx.lineTo(x,y(c.l));ctx.stroke();ctx.fillRect(x-dx*.32,Math.min(y(c.o),y(c.c)),dx*.64,Math.max(1,Math.abs(y(c.o)-y(c.c))));if(Number.isFinite(c.v)){ctx.globalAlpha=.6;ctx.fillRect(x-dx*.32,h-5-40*c.v/maxv,dx*.64,40*c.v/maxv);ctx.globalAlpha=1}});
- let m=info[f]=metrics(f),labels=[];
+  for(let i=0;i<a.length-1;i++)drawCandle(ctx,a[i],i,g);
+  if(!liveOnly)setLiveText(caption,m?m.trend+' · closed RVOL '+rvText(m)+' · S1 '+money(m.s[0])+' · R1 '+money(m.r[0]):'Closed RVOL · insufficient candle history');
+ }
+ const {w,h,d,gutter,pw,top,bottom,low,high,y,m}=g,ctx=overlay.getContext('2d'),labels=[];
+ ctx.setTransform(d,0,0,d,0,0);ctx.clearRect(0,0,w,h);drawCandle(ctx,last,g.count-1,g);
  function line(v,color,label,dash){if(!Number.isFinite(v)||v<low||v>high)return;let yy=y(v);ctx.strokeStyle=color;ctx.lineWidth=label==='BTC'?3:label==='PTB'?2:1;ctx.setLineDash(dash?(label==='PTB'?[10,6]:[3,2]):[]);if(label==='BTC'){ctx.shadowColor=color;ctx.shadowBlur=5};ctx.beginPath();ctx.moveTo(0,yy);ctx.lineTo(pw,yy);ctx.stroke();ctx.shadowBlur=0;ctx.lineWidth=1;ctx.setLineDash([]);labels.push({v,color,label,yy})}
- if(m){m.s.forEach((v,i)=>line(v,'#22c55e','S'+(i+1)));m.r.forEach((v,i)=>line(v,'#ef4444','R'+(i+1)));$('m'+f).textContent=m.trend+' · closed RVOL '+rvText(m)+' · S1 '+money(m.s[0])+' · R1 '+money(m.r[0])}else $('m'+f).textContent='Closed RVOL · insufficient candle history';
- line(strike(),'#eab308','PTB',true);const liveSpot=coinbaseQuality(Date.now()).state==='fresh';if(liveSpot)line(spot,'#00e5ff','BTC',false);if(liveSpot&&Number.isFinite(spot)&&Number.isFinite(strike())&&Math.abs(y(spot)-y(strike()))<4&&strike()>=low&&strike()<=high){ctx.strokeStyle='#eab308';ctx.lineWidth=2;ctx.setLineDash([8,8]);ctx.beginPath();ctx.moveTo(0,y(strike()));ctx.lineTo(pw,y(strike()));ctx.stroke();ctx.setLineDash([]);ctx.lineWidth=1}
+ if(m){m.s.forEach((v,i)=>line(v,'#22c55e','S'+(i+1)));m.r.forEach((v,i)=>line(v,'#ef4444','R'+(i+1)));}
+ const ptb=strike(),liveSpot=fresh;line(ptb,'#eab308','PTB',true);if(liveSpot)line(spot,'#00e5ff','BTC',false);if(liveSpot&&Number.isFinite(spot)&&Number.isFinite(ptb)&&Math.abs(y(spot)-y(ptb))<4&&ptb>=low&&ptb<=high){ctx.strokeStyle='#eab308';ctx.lineWidth=2;ctx.setLineDash([8,8]);ctx.beginPath();ctx.moveTo(0,y(ptb));ctx.lineTo(pw,y(ptb));ctx.stroke();ctx.setLineDash([]);ctx.lineWidth=1}
  // Keep every price line at its true coordinate. Only move the labels.
  labels.sort((a,b)=>a.yy-b.yy||(a.label==='PTB'?-1:b.label==='PTB'?1:0));
  let spacing=Math.min(24,(bottom-top-20)/Math.max(1,labels.length-1)),minY=top+10,maxY=bottom-10;
@@ -208,6 +235,28 @@ function draw(f){
  ctx.fillStyle='#101823';ctx.fillRect(pw,0,gutter,h-45);
  for(const l of labels){let bx=pw+12,bw=gutter-15,bh=Math.min(19,spacing-3);ctx.strokeStyle=l.color;ctx.globalAlpha=.8;ctx.beginPath();ctx.moveTo(pw-2,l.yy);ctx.lineTo(pw+4,l.yy);ctx.lineTo(bx,l.ly);ctx.stroke();ctx.globalAlpha=1;ctx.fillStyle=l.label==='BTC'?'#00e5ff':l.label==='PTB'?'#eab308':'#202c3b';ctx.fillRect(bx,l.ly-bh/2,bw,bh);ctx.strokeStyle=l.color;ctx.strokeRect(bx+.5,l.ly-bh/2+.5,bw-1,bh-1);ctx.fillStyle=(l.label==='PTB'||l.label==='BTC')?'#10151d':l.color;ctx.font='bold '+(gutter<113?10:11)+'px system-ui';ctx.textBaseline='middle';ctx.fillText(l.label+' '+l.v.toFixed(2),bx+4,l.ly,bw-8)}
  ctx.textBaseline='alphabetic';
+}
+// The price is a direct WebSocket projection, not an output of the decision
+// timer. Only paints coalesce: every accepted trade still reaches the candles,
+// trade flow and signal tracker in order with its original receipt timestamp.
+const livePriceNode=$('price'),decisionSpotNode=$('decisionSpot'),liveDistanceNode=$('distance');
+let livePaintPending=false;
+function setLiveText(node,value){if(node.textContent!==value)node.textContent=value}
+function renderLivePrice(state){
+ const text=state==='fresh'?money(spot):state==='delayed'?money(spot)+' (delayed)':'—';
+ setLiveText(livePriceNode,text);
+ setLiveText(decisionSpotNode,text==='—'?'BTC spot unavailable':'BTC spot '+text);
+ const target=strike();
+ setLiveText(liveDistanceNode,state==='fresh'&&Number.isFinite(target)?'Spot difference '+(spot-target).toFixed(2):'Spot difference —');
+}
+function queueLiveChart(){
+ if(livePaintPending||document.hidden)return;
+ livePaintPending=true;
+ requestAnimationFrame(()=>{
+  livePaintPending=false;
+  const fresh=coinbaseQuality(Date.now()).state==='fresh';
+  for(const f of frames)draw(f,true,fresh);
+ });
 }
 let candleRefreshBusy=false;
 async function refresh(){
@@ -256,8 +305,8 @@ function watchedSocket(url,subscribe,handle,disconnected=()=>{},env={}){
   try{ws=new WS(url)}catch{stop(null);return}
   current=ws;
   ws.onopen=()=>{if(current!==ws)return;openedAt=heardAt=now();try{ws.send(JSON.stringify(subscribe))}catch{stop(ws)}};
-  ws.onmessage=e=>{if(current!==ws)return;let m;try{m=JSON.parse(e.data)}catch{return}
-   const t=now();heardAt=t;
+  ws.onmessage=e=>{if(current!==ws)return;const t=now();let m;try{m=JSON.parse(e.data)}catch{return}
+   heardAt=t;
    try{if(handle(m,t)){acceptedAt=t;healthy=true;failures=0}}catch{}
   };
   ws.onerror=ws.onclose=()=>stop(ws);
@@ -286,18 +335,21 @@ function applyCoinbaseTrade(m,receivedAt){
 
  const streamGap=!Number.isSafeInteger(id)||lastId!==null&&id!==lastId+1;
  if(!flowStart)flowStart=receivedAt;
- spot=p;lastTrade=t;coinbaseReceivedAt=receivedAt;recordFlow(m,t,q,p);trades.push({t,q,buy:m.side==='sell'});
- for(const f of frames){const a=data[f];if(!a?.length)continue;const bucket=Math.floor(t/1000/(f*60))*f*60,c=a.at(-1);
-  if(bucket===c.t&&!c.final){c.h=Math.max(c.h,p);c.l=Math.min(c.l,p);c.c=p}
-  else if(bucket>c.t)a.push({t:bucket,o:p,h:p,l:p,c:p,v:null,final:false});
+ spot=p;lastTrade=t;coinbaseReceivedAt=receivedAt;
+ const fresh=ageOk(receivedAt,t,10000);
+ renderLivePrice(fresh?'fresh':'delayed');queueLiveChart();
+ recordFlow(m,t,q,p);trades.push({t,q,buy:m.side==='sell'});
+ for(const f of frames){const a=data[f]??(data[f]=[]),bucket=Math.floor(t/1000/(f*60))*f*60,c=a.at(-1);
+  if(c&&bucket===c.t&&!c.final){c.h=Math.max(c.h,p);c.l=Math.min(c.l,p);c.c=p}
+  else if(!c||bucket>c.t)a.push({t:bucket,o:p,h:p,l:p,c:p,v:null,final:false});
  }
  window.BTCConfluenceUI?.trade({now:receivedAt,spot:p,sourceAt:t,receivedAt,tradeId:id,
-    integrity:{coinbase:ageOk(receivedAt,t,10000)?'fresh':'stale',tradeGap:streamGap}});
- return ageOk(receivedAt,t,10000);
+    integrity:{coinbase:fresh?'fresh':'stale',tradeGap:streamGap}});
+ return fresh;
 }
-const cbFeed=watchedSocket('wss://ws-feed.exchange.coinbase.com',{type:'subscribe',product_ids:['BTC-USD'],channels:['matches','heartbeat']},applyCoinbaseTrade,()=>{flowStart=0;trades.length=0;resetFlow();window.BTCConfluenceUI?.trade({now:Date.now(),spot:null,integrity:{coinbase:'stale',tradeGap:true}})});
+const cbFeed=watchedSocket('wss://ws-feed.exchange.coinbase.com',{type:'subscribe',product_ids:['BTC-USD'],channels:['matches','heartbeat']},applyCoinbaseTrade,()=>{flowStart=0;trades.length=0;resetFlow();renderLivePrice(coinbaseQuality(Date.now()).state);queueLiveChart();window.BTCConfluenceUI?.trade({now:Date.now(),spot:null,integrity:{coinbase:'stale',tradeGap:true}})});
 function snapshot(){let now=Date.now(),b=0,s=0;while(trades.length&&trades[0].t<now-60000)trades.shift();for(let x of trades)x.buy?b+=x.q:s+=x.q;return{source:'Coinbase BTC-USD',timestamp:new Date(now).toISOString(),spot:cbFeed.ready()&&Number.isFinite(spot)&&ageOk(now,lastTrade,15000)&&ageOk(now,coinbaseReceivedAt,15000)?spot:null,feedFreshness:{coinbase:coinbaseQuality(now),kraken:krakenQuality(now)},tradeAgeSeconds:lastTrade?(now-lastTrade)/1000:null,historyAgeSeconds:historyAt?(now-historyAt)/1000:null,strike:Number.isFinite(strike())?strike():null,targetSource,targetWindow:new Date(targetWindow).toISOString(),flow:{buyBTC:b,sellBTC:s,coverageSeconds:flowStart?Math.min(60,(now-flowStart)/1000):0},book:now-bookAt<15000?book:null,timeframes:info}}
-function render(){pollTarget();let now=Date.now(),x=snapshot(),cb=coinbaseQuality(now),fresh=cb.state==='fresh',flowOk=fresh&&x.flow.coverageSeconds>=60,tot=x.flow.buyBTC+x.flow.sellBTC;$('status').textContent=feedLabel('Coinbase',cb)+' · '+(historyAt?'candles '+Math.round((now-historyAt)/1000)+'s old':'no candles')+(errors?' · '+errors:'');$('price').textContent=cb.state==='fresh'?money(spot):cb.state==='delayed'?money(spot)+' (delayed)':'—';$('distance').textContent=fresh&&Number.isFinite(strike())?'Spot difference '+(spot-strike()).toFixed(2):'Spot difference —';let sec=900-Math.floor(now/1000)%900;$('clock').textContent=Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');frames.forEach(draw);$('flow').textContent=flowOk&&tot?Math.round(100*x.flow.buyBTC/tot)+'% buy':'Collecting / stale';$('buybar').style.width=flowOk&&tot?100*x.flow.buyBTC/tot+'%':'0';$('delta').textContent=flowOk?'Delta '+(x.flow.buyBTC-x.flow.sellBTC).toFixed(3)+' BTC · '+tot.toFixed(3)+' BTC total':'Requires 60 seconds of live coverage';$('depth').textContent=x.book?'Bids '+x.book.bid.toFixed(3)+' BTC / asks '+x.book.ask.toFixed(3)+' BTC':'Unavailable / stale';$('imbalance').textContent=x.book?'Bid share '+(100*x.book.bid/(x.book.bid+x.book.ask)).toFixed(1)+'%':'—';let m=info[5];$('explain').textContent=!fresh||!m||now-historyAt>45000?'Waiting for fresh market data.':m.trend+'. Closed 5m volume '+rvText(m)+(m.rv==null?'':' baseline')+'. '+(flowOk&&tot?(x.flow.buyBTC>x.flow.sellBTC?'More aggressive buying':'More aggressive selling')+' in the last minute. ':'Trade flow not ready. ')+'Nearest support '+money(m.s[0])+', resistance '+money(m.r[0])+'. Observe price response; flow is not a forecast.'}
+function render(){pollTarget();let now=Date.now(),x=snapshot(),cb=coinbaseQuality(now),fresh=cb.state==='fresh',flowOk=fresh&&x.flow.coverageSeconds>=60,tot=x.flow.buyBTC+x.flow.sellBTC;$('status').textContent=feedLabel('Coinbase',cb)+' · '+(historyAt?'candles '+Math.round((now-historyAt)/1000)+'s old':'no candles')+(errors?' · '+errors:'');renderLivePrice(cb.state);let sec=900-Math.floor(now/1000)%900;$('clock').textContent=Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');for(const f of frames)draw(f,false,fresh);$('flow').textContent=flowOk&&tot?Math.round(100*x.flow.buyBTC/tot)+'% buy':'Collecting / stale';$('buybar').style.width=flowOk&&tot?100*x.flow.buyBTC/tot+'%':'0';$('delta').textContent=flowOk?'Delta '+(x.flow.buyBTC-x.flow.sellBTC).toFixed(3)+' BTC · '+tot.toFixed(3)+' BTC total':'Requires 60 seconds of live coverage';$('depth').textContent=x.book?'Bids '+x.book.bid.toFixed(3)+' BTC / asks '+x.book.ask.toFixed(3)+' BTC':'Unavailable / stale';$('imbalance').textContent=x.book?'Bid share '+(100*x.book.bid/(x.book.bid+x.book.ask)).toFixed(1)+'%':'—';let m=info[5];$('explain').textContent=!fresh||!m||now-historyAt>45000?'Waiting for fresh market data.':m.trend+'. Closed 5m volume '+rvText(m)+(m.rv==null?'':' baseline')+'. '+(flowOk&&tot?(x.flow.buyBTC>x.flow.sellBTC?'More aggressive buying':'More aggressive selling')+' in the last minute. ':'Trade flow not ready. ')+'Nearest support '+money(m.s[0])+', resistance '+money(m.r[0])+'. Observe price response; flow is not a forecast.'}
 $('copy').onclick=async()=>{try{await navigator.clipboard.writeText(JSON.stringify(snapshot(),null,2));$('copyStatus').textContent=' Copied'}catch{$('copyStatus').textContent=' Clipboard unavailable'}};refresh();depth();setInterval(refresh,10000);setInterval(depth,5000);setInterval(render,1000);window.addEventListener('resize',render);
 
 let coinbaseReceivedAt=0,krakenTradeAt=0,krakenTradeId=-1;
@@ -331,7 +383,7 @@ function advanced(){let now=Date.now(),timing=spotTiming(now),fresh=!!timing.coi
 plot('cvdChart',(ctx,w,h)=>{if(cvd.length<2)return;let lo=Math.min(0,...cvd.map(x=>x.v)),hi=Math.max(0,...cvd.map(x=>x.v)),y=v=>8+(hi-v)/(hi-lo||1)*(h-25);ctx.strokeStyle='#566477';ctx.beginPath();ctx.moveTo(0,y(0));ctx.lineTo(w,y(0));ctx.stroke();ctx.strokeStyle='#60a5fa';ctx.beginPath();cvd.forEach((x,i)=>{let px=i/(cvd.length-1)*(w-45);i?ctx.lineTo(px,y(x.v)):ctx.moveTo(px,y(x.v))});ctx.stroke();ctx.fillStyle='#9eacbe';ctx.fillText(hi.toFixed(2),w-42,12);ctx.fillText(lo.toFixed(2),w-42,h-5)});
 plot('heatChart',(ctx,w,h)=>{let all=heat.flatMap(x=>x.a);if(!all.length)return;let lo=Math.min(...all.map(x=>x.p)),hi=Math.max(...all.map(x=>x.p)),mx=Math.max(...all.map(x=>x.q)),pw=w-65,dx=pw/120,y=p=>8+(hi-p)/(hi-lo||1)*(h-22);heat.forEach((s,i)=>s.a.forEach(x=>{ctx.globalAlpha=.15+.85*Math.sqrt(x.q/mx);ctx.fillStyle=x.b?'#22c55e':'#ef4444';ctx.fillRect(pw-(heat.length-i)*dx,y(x.p),Math.max(1,dx),3)}));ctx.globalAlpha=1;ctx.fillStyle='#9eacbe';ctx.fillText(hi.toFixed(0),pw+3,12);ctx.fillText(lo.toFixed(0),pw+3,h-5);if(fresh&&spot>=lo&&spot<=hi){ctx.strokeStyle='#fff';ctx.beginPath();ctx.moveTo(0,y(spot));ctx.lineTo(pw,y(spot));ctx.stroke()}});
 let z=cvd.filter(x=>x.t>=now-60000),a=z[0],b=z.at(-1);$('absorb').textContent='Absorption observation: '+(!fresh||!a||!b||b.t-a.t<50000?'collecting continuous trade history.':Math.abs(b.p-a.p)<=Math.max(1,a.p*.0001)&&Math.abs(b.v-a.v)>=.5?(b.v>a.v?'Positive':'Negative')+' delta with little net price movement; possible absorption or two-sided liquidity. Not confirmed.':'No low-displacement/high-delta flag under the current heuristic.')}
-cbFeed.connect();krFeed.connect();setInterval(watchFeeds,2000);window.addEventListener('online',watchFeeds);window.addEventListener('offline',watchFeeds);document.addEventListener('visibilitychange',()=>{if(!document.hidden)watchFeeds()});setInterval(advanced,1000);
+cbFeed.connect();krFeed.connect();setInterval(watchFeeds,2000);window.addEventListener('online',watchFeeds);window.addEventListener('offline',watchFeeds);document.addEventListener('visibilitychange',()=>{if(!document.hidden){watchFeeds();renderLivePrice(coinbaseQuality(Date.now()).state);queueLiveChart()}});setInterval(advanced,1000);
 
 const mmURL='https://shnnefxhunroluelghbv.supabase.co',mmKey='sb_publishable_RoFhq3z2j5rJQjUUrTEIkg_Gm4fkaG4';
 const mmRedirect='https://moneyvault5.github.io/crypto-signal-terminal/market-mechanics.html';
