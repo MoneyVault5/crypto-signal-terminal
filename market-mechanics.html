@@ -132,11 +132,65 @@ h1:before{content:"₿";display:inline-grid;place-items:center;background:#ffab3
 #positionMessage{font-weight:600;line-height:1.5}
 @media(max-width:480px){#positionForm button{padding:7px 10px}#positionForm label:first-child{flex:1 0 52%}#entryPx{width:100%}#desk input{width:70px}}
 </style>
-<style>.signalLine{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-top:8px}#fastCall{font-size:clamp(26px,3vw,48px);letter-spacing:-1px}#entryFlag{border:1px solid currentColor;border-radius:6px;padding:4px 8px;font-size:12px}#power,#costNote{margin:10px 0 6px;font-weight:650}#meter{height:6px;background:#ff7186;border-radius:6px;overflow:hidden;margin-bottom:10px}#buyFill{background:#3de4b3;height:100%}#desk #trace{height:clamp(90px,13vh,160px)}#desk #micro canvas{height:clamp(185px,26vh,310px)}#desk label{font-size:13px}#desk #maxCost{font-size:16px;width:84px}#votes{font-size:13px;color:#b6c9d6}</style><main data-site-build="btc-direction-2026-12-22"><header><div><h1>BTC Market Mechanics</h1><small>Coinbase BTC-USD · analysis only · no trade execution</small></div><span id="status" role="status">Connecting…</span><a style="color:#93c5fd" href="./">Original terminal</a></header>
+<style>.signalLine{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-top:8px}#fastCall{font-size:clamp(26px,3vw,48px);letter-spacing:-1px}#entryFlag{border:1px solid currentColor;border-radius:6px;padding:4px 8px;font-size:12px}#power,#costNote{margin:10px 0 6px;font-weight:650}#meter{height:6px;background:#ff7186;border-radius:6px;overflow:hidden;margin-bottom:10px}#buyFill{background:#3de4b3;height:100%}#desk #trace{height:clamp(90px,13vh,160px)}#desk #micro canvas{height:clamp(185px,26vh,310px)}#desk label{font-size:13px}#desk #maxCost{font-size:16px;width:84px}#votes{font-size:13px;color:#b6c9d6}</style><style>
+:root{--ice:#58eaff;--mint:#32ffb5;--rose:#ff537d;--glass:linear-gradient(122deg,#0b1b2df7,#080d1df7 57%,#0d1026f7);--mono:ui-monospace,"SFMono-Regular",Consolas,monospace}
+body{background-color:#030610;background-image:linear-gradient(#4f99ff09 1px,transparent 1px),linear-gradient(90deg,#4f99ff09 1px,transparent 1px),radial-gradient(ellipse at 10% 0,#00395285,transparent 46%),radial-gradient(ellipse at 98% 45%,#431c8966,transparent 49%);background-size:40px 40px,40px 40px,cover,cover;background-attachment:fixed}
+main{max-width:1480px}
+main>header{position:relative;padding:6px 0 16px;border:0;gap:12px}
+main>header:after{content:'';height:1px;background:linear-gradient(90deg,#1dddfa,#17619d 32%,#6448d2 78%,transparent);box-shadow:0 0 10px #52ceff80;position:absolute;bottom:0;width:100%}
+main>header>div{padding-left:60px;position:relative}
+h1{font:850 italic clamp(18px,1.8vw,28px)/1.2 system-ui;text-transform:uppercase;letter-spacing:-.045em;color:#f4faff}
+h1:before{display:none}
+h1 span{color:var(--ice)}
+#emblem{position:absolute;width:50px;left:0;top:50%;transform:translateY(-50%);filter:drop-shadow(0 0 7px #36cdfb63)}
+main>header small{color:#91acc8;font:11px var(--mono)}
+main>header a{font:600 12px var(--mono);text-decoration:none;border:1px solid #335075;border-radius:7px;padding:8px 11px}
+#status{font:11px var(--mono);padding:7px 10px;background:#0a1729;border:1px solid #233958;border-radius:20px}
+#status:before{content:'';display:inline-block;background:#fbbc59;width:7px;height:7px;border-radius:50%;margin-right:8px}
+#status[data-live=yes]:before{background:var(--mint);box-shadow:0 0 10px #32ffb5}
+#pulse{gap:12px}
+#pulse button{position:relative;isolation:isolate;overflow:hidden;border-radius:10px;background:var(--glass);border-color:#28415b;transition:border-color .18s,box-shadow .18s}
+#pulse button[aria-pressed=true],#pulse button:hover{border-color:currentColor;box-shadow:inset 0 0 26px color-mix(in srgb,currentColor 8%,transparent),0 0 16px color-mix(in srgb,currentColor 12%,transparent)}
+#pulse button:after{content:'';position:absolute;top:0;left:16px;width:32px;height:2px;background:currentColor;box-shadow:0 0 10px currentColor}
+#pulse [data-side=up]{--tone:var(--mint)}#pulse [data-side=down]{--tone:var(--rose)}
+#pulse b{font-weight:850;letter-spacing:-.03em}
+#pulse em{color:inherit;font-weight:600}
+#pulse span,.ticker small,#micro header small,#positionBox header small{font:600 11px var(--mono);color:#a1bfd9;letter-spacing:1.3px;text-transform:uppercase}
+#pulse svg{position:absolute;right:4%;bottom:12px;width:35%;height:46px;z-index:-1;filter:drop-shadow(0 0 3px color-mix(in srgb,currentColor 36%,transparent))}
+#desk>.card,#positionBox,.card,#structureWatch,#decisionPanel,#confluencePanel{background:var(--glass);border-color:#233b58;box-shadow:inset 0 1px #84bfff0f,0 10px 32px #0002}
+#desk>.card,#positionBox{position:relative;padding:19px;border-radius:14px}
+#desk>.card:before,#positionBox:before{content:'';pointer-events:none;position:absolute;inset:-1px;border-radius:inherit;background:linear-gradient(132deg,#48e2ffb3,transparent 20%,transparent 78%,#7953f890);padding:1px;mask:linear-gradient(black 0 0) content-box,linear-gradient(black 0 0);mask-composite:exclude}
+#desk #micro:before{background:linear-gradient(132deg,#9781ff,transparent 30%,transparent 74%,#42e9ecaa)}
+#desk #price,#countdown,#positionLevels b{font-family:var(--mono);font-weight:650;letter-spacing:-.06em}
+#countdown{color:var(--ice);text-align:right}
+#desk #price{line-height:1.35}
+#desk canvas{background-image:linear-gradient(#5394cd0e 1px,transparent 1px),linear-gradient(90deg,#5394cd0e 1px,transparent 1px);background-size:28px 28px;border-radius:6px}
+.signalLine{margin:6px 0 10px}
+#fastCall{font-weight:900;letter-spacing:-.04em;line-height:1.15}
+.up,#positionLevels .up{color:var(--mint)}.down,#positionLevels .down{color:var(--rose)}
+#fastCall:is(.up,.down){text-shadow:0 0 22px color-mix(in srgb,currentColor 32%,transparent)}
+#entryFlag{font:700 12px var(--mono);letter-spacing:1px;background:color-mix(in srgb,currentColor 9%,transparent)}
+#desk footer{border-color:#223c55}#desk footer b,#power{font:650 15px var(--mono)}
+#power{color:#b7edff}#meter{box-shadow:0 0 10px #58eaff24}
+#votes{color:#b5a5ff;font:600 12px var(--mono)}
+#speeds button,#positionBox button,#entrySide,#entryPx,#desk #maxCost{background:#090f20;border-color:#2a4162}
+#speeds button[aria-pressed=true],#tradingModes button[aria-pressed=true],#positionBox #beginPosition{background:linear-gradient(110deg,#38edbc,#48deff);border-color:#67ffe4;color:#051624;box-shadow:0 0 16px #2fe9cf22;font-weight:750}
+#positionBox header strong{letter-spacing:1.4px;text-transform:uppercase;font:700 13px var(--mono);color:var(--ice)}
+#positionBox header strong:before{content:'◈';margin-right:8px;font-size:17px}
+#positionLevels div{background:#080f20;border:1px solid #253958}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--ice);outline-offset:2px}
+@media(max-width:1050px){#pulse svg{height:29px;width:27%;bottom:8px}}
+@media(max-width:850px){#pulse{gap:6px}#pulse button{padding:10px 7px 7px;gap:6px}#pulse span,#pulse em{font-size:10px}#pulse svg{position:static;width:100%;height:23px}#pulse b{min-height:2.3em;display:flex;align-items:center}#desk>.card,#positionBox{padding:13px}main>header{gap:8px}main>header>div{padding-left:44px}#emblem{width:37px}main>header small{font:10px system-ui}main>header a{padding:4px 6px;font-size:10px}#status{font-size:10px;flex:1 1 170px}#desk #price{font-size:23px}#countdown{font-size:21px}#pulse button:after{left:8px}#desk #micro canvas{height:225px}}
+</style>
+<main data-site-build="btc-direction-2026-12-22"><header><div><svg id="emblem" viewBox="0 0 56 56" aria-hidden="true">
+<defs><linearGradient id="prism" x2="1" y2="1"><stop stop-color="#37ffd0"/><stop offset=".5" stop-color="#4adfff"/><stop offset="1" stop-color="#9472ff"/></linearGradient></defs>
+<path d="M28 2 51 15V41L28 54 5 41V15Z" fill="#06172d" stroke="url(#prism)" stroke-width="2"/>
+<path d="M11 35 21 16 28 29 35 16 45 35H39L35 27 28 40 21 27 17 35Z" fill="url(#prism)"/>
+<path d="M2 26V14L15 6M54 30V42L41 50" fill="none" stroke="#a5eaff"/></svg><h1><span>BTC</span> Market Mechanics</h1><small>Coinbase BTC-USD · analysis only · no trade execution</small></div><span id="status" role="status">Connecting…</span><a style="color:#93c5fd" href="./">Original terminal</a></header>
 <div id="pulse" role="group" aria-label="BTC direction by timeframe">
-<button data-min="5" aria-pressed="false"><span>5 min</span><b>Waiting</b><em>—</em></button>
-<button data-min="15" aria-pressed="true"><span>15 min</span><b>Waiting</b><em>—</em></button>
-<button data-min="60" aria-pressed="false"><span>1 hour</span><b>Waiting</b><em>—</em></button>
+<button data-min="5" aria-pressed="false"><span>5 min</span><b>Waiting</b><em>—</em><svg viewBox="0 0 120 40" preserveAspectRatio="none" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg></button>
+<button data-min="15" aria-pressed="true"><span>15 min</span><b>Waiting</b><em>—</em><svg viewBox="0 0 120 40" preserveAspectRatio="none" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg></button>
+<button data-min="60" aria-pressed="false"><span>1 hour</span><b>Waiting</b><em>—</em><svg viewBox="0 0 120 40" preserveAspectRatio="none" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg></button>
 </div>
 <details id="readGuide"><summary>Tap a timeframe to inspect it · How direction works</summary>Each card compares live spot with the current candle open, the last close with its open, and the latest closed price with three closes earlier. Moves within 10% of the average range of 12 completed candles count as flat. Three matching moves give Up or Down. One or two with no opposition give Leaning. Opposing moves give Mixed. All flat gives Neutral. These are trend descriptions, not win probabilities. Chart selection leaves the trading engine unchanged.</details>
 <div id="desk"><section class="card">
@@ -817,7 +871,7 @@ function trace(s,now){
   ctx.fillStyle='#99adba';ctx.fillText('Open',4,h-5);ctx.fillText('Close',w-32,h-5);
   ctx.strokeStyle='#8799a9';ctx.setLineDash([4,5]);ctx.beginPath();ctx.moveTo(0,y(s.open));ctx.lineTo(w,y(s.open));ctx.stroke();ctx.setLineDash([]);
   const color=s.delta>=0?'#3de4b3':'#ff7186',end=x(now/1000);
-  ctx.beginPath();series.forEach(([t,v])=>ctx.lineTo(x(t),y(v)));ctx.lineWidth=2;ctx.strokeStyle=color;ctx.stroke();
+  ctx.beginPath();series.forEach(([t,v])=>ctx.lineTo(x(t),y(v)));ctx.lineWidth=2;ctx.strokeStyle=color;ctx.shadowBlur=9;ctx.shadowColor=color;ctx.stroke();ctx.shadowBlur=0;
   const g=ctx.createLinearGradient(0,0,0,h);g.addColorStop(0,color+'45');g.addColorStop(1,color+'00');
   ctx.lineTo(end,h-20);ctx.lineTo(8,h-20);ctx.closePath();ctx.fillStyle=g;ctx.fill();
   ctx.beginPath();ctx.arc(end,y(spot),4,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();
@@ -828,6 +882,14 @@ function refreshPulse(){
  let current=null;
  for(const card of cards){
   const f=Number(card.dataset.min),s=fresh?readFrame(f,now):null;
+ const svg=card.querySelector('svg');
+ if(svg){
+  const points=s?[...closedCandles(f).slice(-12).map(c=>c.c),spot]:[];
+  const min=Math.min(...points),spread=Math.max(...points)-min||1;
+  const path=points.map((p,i)=>(i?'L':'M')+(i*10)+' '+(36-32*(p-min)/spread).toFixed(2)).join(' ');
+  svg.querySelector('path').setAttribute('d',path);
+ }
+ $('status').dataset.live=fresh?'yes':'no';
   if(f===selected)current=s;
   card.dataset.side=s?.side||'flat';
   setLiveText(card.querySelector('b'),s?.label||(fresh?'WAITING':'NO DATA'));
