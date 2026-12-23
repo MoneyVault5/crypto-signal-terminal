@@ -231,7 +231,15 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
  #desk #micro .ticker small{font-size:10px}
 }
 </style>
-<main data-site-build="btc-direction-2026-12-22"><header><div><svg id="emblem" viewBox="0 0 56 56" aria-hidden="true">
+<style>
+#askHead{display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;font:600 11px var(--mono);color:#b7d6ef;margin:10px 0 6px}
+#askHead a{color:var(--ice);text-decoration:underline}
+#askPair{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+#askPair div{display:flex;align-items:center;justify-content:center;gap:clamp(4px,2vw,15px);border-radius:24px;padding:8px 3px;border:1px solid color-mix(in srgb,currentColor 50%,transparent);background:color-mix(in srgb,currentColor 11%,#071126);font:800 clamp(11px,3vw,15px) system-ui}
+#askPair b{font:700 clamp(16px,4.7vw,23px) var(--mono);letter-spacing:-.04em}
+#askStatus{color:#abc0d4;font-weight:400}
+#mmLogin{scroll-margin-top:110px}
+</style><main data-site-build="btc-direction-2026-12-22"><header><div><svg id="emblem" viewBox="0 0 56 56" aria-hidden="true">
 <defs><linearGradient id="prism" x2="1" y2="1"><stop stop-color="#37ffd0"/><stop offset=".5" stop-color="#4adfff"/><stop offset="1" stop-color="#9472ff"/></linearGradient></defs>
 <path d="M28 2 51 15V41L28 54 5 41V15Z" fill="#06172d" stroke="url(#prism)" stroke-width="2"/>
 <path d="M11 35 21 16 28 29 35 16 45 35H39L35 27 28 40 21 27 17 35Z" fill="url(#prism)"/>
@@ -244,6 +252,8 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 <details id="readGuide"><summary>Tap a timeframe to inspect it · How direction works</summary>Each card compares live spot with the current candle open, the last close with its open, and the latest closed price with three closes earlier. Moves within 10% of the average range of 12 completed candles count as flat. Three matching moves give Up or Down. One or two with no opposition give Leaning. Opposing moves give Mixed. All flat gives Neutral. These are trend descriptions, not win probabilities. Chart selection leaves the trading engine unchanged.</details>
 <div id="desk"><section class="card" id="micro">
 <div class="ticker"><div><small>BTC / USD · Coinbase</small><div id="price">—</div><span id="tradeTick"></span></div><div><small id="windowLabel">15m left</small><div id="countdown">—</div></div></div><div class="signalLine"><strong id="fastCall">WAITING</strong><b id="entryFlag">SKIP</b><small id="speedLabel">Fast call</small></div>
+<div id="askHead"><span id="askMarket">Kalshi · 15m asks</span><span id="askStatus"></span><a id="askLogin" href="#mmLogin">Sign in for prices</a></div>
+<div id="askPair" role="group" aria-label="Kalshi contract asking prices"><div class="up">▲ UP <b id="askUp">—¢</b></div><div class="down">▼ DOWN <b id="askDown">—¢</b></div></div>
 <div class="toolsRow"><div id="speeds" role="group" aria-label="Candle duration"><button data-sec="10" aria-pressed="false">10s</button> <button data-sec="30" aria-pressed="false">30s</button> <button data-sec="60" aria-pressed="true">1m</button></div><label>Zoom <input type="range" min="10" max="60" value="30" id="zoomBars" aria-label="Visible candles"></label></div>
 <div id="pair"><div><div class="caption">BTC line<select aria-label="Line history" id="pathRange"><option value="60">1 min</option><option value="300">5 min</option><option value="round">Round</option></select></div>
 <div class="plotBox"><canvas id="trace" aria-label="BTC live price line"></canvas><span id="orb" aria-hidden="true" hidden></span></div></div>
@@ -629,7 +639,7 @@ function currentKalshiBook(now){
 async function pollKalshiBook(now){
  const session=mmSession, ticker=targetMeta?.contract, start=targetWindow, strikeValue=strike();
  if(!session?.access_token||targetSource!=='kalshi'||!ticker||!Number.isFinite(strikeValue)||document.hidden)return;
- if(kalshiBookBusy===ticker||now-kalshiBookAttempt<15000)return;
+ if(kalshiBookBusy===ticker||now-kalshiBookAttempt<9000)return;
  kalshiBookAttempt=now;kalshiBookBusy=ticker;
  try {
   const q=await targetJSON(mmURL+'/functions/v1/btc-kalshi-book-v1',{apikey:mmKey,Authorization:'Bearer '+session.access_token});
@@ -922,6 +932,27 @@ function addTick(t,p,gap,ok){
  while(tape.length&&time-tape[0][0]>301)tape.shift();
 }
 window.mmAddTick=addTick;
+function chartScale(ctx,w,h,lo,hi,from,to){
+ const small=w<300,size=small?10:11;
+ ctx.font=size+'px ui-monospace, monospace';
+ const gutter=small?65:82,width=w-gutter,base=h-24;
+ const y=v=>12+(base-12)*(hi-v)/(hi-lo);
+ const rows=h<205?3:4;
+ ctx.textAlign='right';ctx.fillStyle='#c6d8ec';ctx.strokeStyle='#30435c';ctx.setLineDash([2,4]);ctx.lineWidth=1;
+ for(let i=0;i<rows;i++){
+  const p=hi-(hi-lo)*i/(rows-1),yy=y(p);
+  ctx.beginPath();ctx.moveTo(0,yy);ctx.lineTo(width,yy);ctx.stroke();
+  ctx.fillText(money(p),w-1,yy+3,gutter-4);
+ }
+ ctx.setLineDash([]);
+ const stamp=t=>new Date(t*1000).toTimeString().slice(0,8);
+ ctx.fillText(stamp(to),w-1,h-4);
+ ctx.textAlign='left';ctx.fillText(stamp(from),1,h-4);
+ if(w>230){ctx.textAlign='center';ctx.fillText(stamp((from+to)/2),w/2,h-4)}
+ ctx.textAlign='left';
+ return {width,y,base};
+}
+window.mmChartScale=chartScale;
 function drawTape(){
  const now=Date.now(),end=now/1000,mode=$('pathRange').value||'60',round=mode==='round',orb=$('orb');
  const start=round?Math.floor(end/(selected*60))*selected*60:end-Number(mode);
@@ -938,10 +969,10 @@ function drawTape(){
   let lo=spot,hi=spot;
   for(const [,v] of points){lo=Math.min(lo,v);hi=Math.max(hi,v)}
   const pad=Math.max(.5,(hi-lo)*.12);lo-=pad;hi+=pad;
-  const left=8,right=w-15,base=h-23;
-  const x=t=>left+(right-left)*(t-start)/Math.max(.001,end-start),y=v=>9+(base-9)*(hi-v)/(hi-lo);
+  const {width,y,base}=chartScale(ctx,w,h,lo,hi,start,end);const left=3,right=width-8;
+  const x=t=>left+(right-left)*(t-start)/Math.max(.001,end-start);
   const color=spot>=points[0][1]?'#32ffb5':'#ff537d';
-  ctx.strokeStyle='#374c64';ctx.setLineDash([3,4]);ctx.beginPath();ctx.moveTo(0,y(spot));ctx.lineTo(w,y(spot));ctx.stroke();ctx.setLineDash([]);
+  ctx.strokeStyle='#374c64';ctx.setLineDash([3,4]);ctx.beginPath();ctx.moveTo(0,y(spot));ctx.lineTo(width,y(spot));ctx.stroke();ctx.setLineDash([]);
   ctx.beginPath();let prev=-1;
   for(const [t,v] of points){
    const px=x(t);
@@ -951,7 +982,7 @@ function drawTape(){
   ctx.lineWidth=2;ctx.strokeStyle=color;ctx.shadowBlur=8;ctx.shadowColor=color;ctx.stroke();ctx.shadowBlur=0;
   const fill=ctx.createLinearGradient(0,0,0,base);fill.addColorStop(0,color+'52');fill.addColorStop(1,color+'04');
   ctx.lineTo(right,base);ctx.lineTo(x(points[0][0]),base);ctx.closePath();ctx.fillStyle=fill;ctx.fill();
-  ctx.fillStyle='#a5bdd4';ctx.fillText(round?'Open':'−'+(mode==='60'?'1 min':'5 min'),3,h-5);ctx.fillText('Now',w-26,h-5);
+
   orb.hidden=false;orb.style.color=color;orb.style.left=right+'px';orb.style.top=y(spot)+'px';
  });
 }
@@ -1038,19 +1069,14 @@ function drawFast(){
  plot('microChart',(c,w,h)=>{
   if(!a.length||!fresh()){c.fillStyle='#9fadb9';c.fillText('Waiting for live trades',5,h/2);return}
   const hi=Math.max(...a.map(b=>b.h)),lo=Math.min(...a.map(b=>b.l)),span=Math.max(.01,hi-lo);
-  const width=w<300?w-6:w-78,step=width/count,y=p=>10+(hi-p)/span*(h-36);
-  c.font='10px monospace';
-  for(let i=0;i<4;i++){
-   const p=hi-span*i/3;c.fillStyle='#202e39';c.fillRect(0,y(p),width,1);c.fillStyle='#a6b9c8';if(w>=300)c.fillText(p.toFixed(2),width+4,y(p)+3);
-  }
+  const start=a.at(-1).t-(count-1)*sec,pad=Math.max(.05,span*.06);
+  const {width,y}=window.mmChartScale(c,w,h,lo-pad,hi+pad,start,a.at(-1).t);
+  const step=width/count;
   a.forEach((b,i)=>{
-   const x=(count-a.length+i+.5)*step;
+   const x=((b.t-start)/sec+.5)*step;if(x<0) return;
    c.fillStyle=b.c>=b.o?'#3de4b3':'#ff7186';c.fillRect(x-.6,y(b.h),1.2,Math.max(1,y(b.l)-y(b.h)));
    c.fillRect(x-step*.32,y(Math.max(b.o,b.c)),Math.max(1,step*.64),Math.max(1.6,Math.abs(y(b.o)-y(b.c))));
   });
-  c.fillStyle='#a6b9c8';
-  const stamp=b=>new Date(b.t*1000).toTimeString().slice(0,8);
-  if(a.length>1)c.fillText(stamp(a[0]),0,h-4);c.fillText(stamp(a.at(-1)),width-45,h-4);
  });
 }
 window.mmDrawBars=drawFast;
@@ -1089,6 +1115,24 @@ $('positionForm').onsubmit=e=>{
  lock(true);showPosition(Date.now());
 };
 $('endPosition').onclick=()=>{pos=null;lock(false);$('positionMessage').className='';setLiveText($('positionMessage'),'Paper position cleared.')};
+const centFormat=new Intl.NumberFormat('en-US',{maximumFractionDigits:2});
+function showAsks(now,quarter){
+ const signed=!!mmSession?.access_token;
+ const contract=hourMode&&signed?window.BTCHourlyUI?.current(now):null;
+ const hourly=contract?window.BTCHourly.quote(contract,now):null;
+ const book=signed&&!hourMode?quarter:null;
+ const up=hourMode?hourly?.yes?.ask:book?.sides?.UP?.ask?.price;
+ const down=hourMode?hourly?.no?.ask:book?.sides?.DOWN?.ask?.price;
+ const cents=p=>Number.isFinite(p)&&p>0&&p<1?centFormat.format(p*100)+'¢':'—¢';
+ const at=hourMode?hourly?.observedAt:book?.relayAt;
+ const available=Number.isFinite(at)&&now>=at-1500&&now-at<=12000;
+ setLiveText($('askMarket'),hourMode?'Kalshi · 1h asks'+(contract?' · '+money(contract.strike):''):'Kalshi · 15m asks');
+ setLiveText($('askUp'),available?cents(up):'—¢');
+ setLiveText($('askDown'),available?cents(down):'—¢');
+ $('askLogin').hidden=signed;
+ setLiveText($('askStatus'),!signed?'':available?'Sampled '+Math.max(0,Math.floor((now-at)/1000))+'s ago':
+  !hourMode&&(mode.value!=='kalshi'||targetSource==='manual override')?'Select Kalshi automatic':'Waiting for fresh prices');
+}
 function update(){
  const now=Date.now(),call=signal(sec,now),up=call==='UP',down=call==='DOWN';
  const show=(id,v)=>setLiveText($(id),v);
@@ -1097,6 +1141,7 @@ function update(){
  const votes=[...document.querySelectorAll('#pulse button')].map(b=>b.dataset.side);
  show('votes',up||down?votes.filter(s=>s===call.toLowerCase()).length+'/3 timeframes agree':'No directional call');
  const quote=hourMode?null:currentKalshiBook(now),ask=quote?.sides?.[call]?.ask?.price,limit=Number($('maxCost').value);
+ showAsks(now,quote);
  const valid=Number.isFinite(ask)&&ask>0&&ask<1,cap=Number.isInteger(limit)&&limit>0&&limit<=99,over=valid&&cap&&ask*100>limit+1e-8;
  const engine=$(hourMode?'hourHeadline':'decisionHeadline').textContent;
  const aligned=/^ENTER/.test(engine)&&(up?/\b(LONG|UP)\b/.test(engine):down&&/\b(SHORT|DOWN)\b/.test(engine));
