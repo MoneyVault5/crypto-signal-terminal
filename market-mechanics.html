@@ -1,4 +1,16 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BTC Market Mechanics</title><style>
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="manifest" href="./btc.webmanifest">
+<link rel="apple-touch-icon" sizes="180x180" href="./btc-180.png">
+<link rel="icon" type="image/png" href="./btc-192.png">
+<meta name="theme-color" content="#040c1c">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="BTC Mechanics">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<style>
+body{padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+@media(display-mode:standalone){body{min-height:100dvh;overscroll-behavior-y:contain}button{touch-action:manipulation}}
+</style><title>BTC Market Mechanics</title><style>
 *{box-sizing:border-box}body{margin:0;background:#0b1119;color:#e4ebf4;font:14px system-ui}main{max-width:1500px;margin:auto;padding:18px}h1{font-size:24px;margin:0}p,small{color:#9eacbe}header{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.charts{display:grid;grid-template-columns:1fr 1fr;gap:12px}.card{background:#141d29;border:1px solid #283548;border-radius:12px;padding:14px;margin:8px 0}.value{font-size:26px;font-weight:650}canvas{width:100%;height:270px;display:block}input,button{background:#202c3b;color:#fff;border:1px solid #455469;border-radius:6px;padding:8px}button{cursor:pointer}label{display:inline-block;margin:5px}#bar{height:10px;background:#ef4444;border-radius:5px;overflow:hidden}#buybar{height:100%;background:#22c55e;width:0}pre{white-space:pre-wrap} .up{color:#4ade80}.down{color:#f87171}@media(max-width:720px){.charts{grid-template-columns:1fr}.grid{grid-template-columns:1fr 1fr}main{padding:10px}}
 /* Keep the chart row visible without hiding data on smaller screens. */
 #structureWatch h2{font-size:clamp(19px,2.2vw,25px);line-height:1.15}
