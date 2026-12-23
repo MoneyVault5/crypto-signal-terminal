@@ -182,6 +182,43 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 @media(max-width:1050px){#pulse svg{height:29px;width:27%;bottom:8px}}
 @media(max-width:850px){#pulse{gap:6px}#pulse button{padding:10px 7px 7px;gap:6px}#pulse span,#pulse em{font-size:10px}#pulse svg{position:static;width:100%;height:23px}#pulse b{min-height:2.3em;display:flex;align-items:center}#desk>.card,#positionBox{padding:13px}main>header{gap:8px}main>header>div{padding-left:44px}#emblem{width:37px}main>header small{font:10px system-ui}main>header a{padding:4px 6px;font-size:10px}#status{font-size:10px;flex:1 1 170px}#desk #price{font-size:23px}#countdown{font-size:21px}#pulse button:after{left:8px}#desk #micro canvas{height:225px}}
 </style>
+<style>
+#desk{display:block}
+#desk #micro{padding:16px}
+#desk #price{font-size:clamp(27px,3.1vw,46px);font-variant-numeric:tabular-nums}
+#price[data-tick=up]{color:var(--mint)}#price[data-tick=down]{color:var(--rose)}
+#tradeTick{font:600 12px var(--mono);min-height:16px;display:block}
+#pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin:8px 0}
+#pair>div{min-width:0}
+#pair .plotBox{position:relative}
+#desk #micro #pair canvas{height:clamp(230px,32vh,385px);width:100%}
+#pair .caption{display:flex;align-items:center;justify-content:space-between;gap:4px;margin-bottom:8px;min-height:30px;color:#a1bfd9;font:600 12px var(--mono)}
+#pathRange{font:600 12px var(--mono);color:#5cf3ff;background:#081424;border:1px solid #2d4962;padding:5px;border-radius:6px}
+#orb{position:absolute;pointer-events:none;border-radius:50%;width:11px;height:11px;transform:translate(-50%,-50%);background:currentColor;border:1px solid #fff;box-shadow:0 0 10px currentColor}
+#orb:after{content:'';position:absolute;inset:-1px;border-radius:50%;background:currentColor;animation:waveOut 1.55s ease-out infinite}
+@keyframes waveOut{from{transform:scale(1);opacity:.6}to{transform:scale(3.5);opacity:0}}
+@media(prefers-reduced-motion:reduce){#orb:after{animation:none;opacity:0}}
+#desk .toolsRow{display:flex;justify-content:space-between;align-items:center;gap:5px;flex-wrap:wrap}
+#desk .toolsRow label{display:flex;align-items:center;gap:6px}
+#desk .toolsRow #zoomBars{width:clamp(65px,16vw,175px)}
+#desk .extras{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:10px}
+#desk footer{padding-top:10px}
+#desk #power{margin-top:0}
+@media(max-width:700px){
+ #desk #micro{padding:10px}
+ #desk #micro #pair canvas{height:clamp(170px,25vh,240px)}
+ #pair{gap:10px}
+ #pair .caption{font-size:10px}
+ #pathRange{font-size:11px;padding:4px}
+ #desk .extras{grid-template-columns:1fr;gap:8px}
+ #desk #speeds button{min-height:34px;padding:6px 10px}
+ #desk .toolsRow label{margin:0;font-size:11px}
+ #desk .signalLine{gap:7px}
+ #desk #fastCall{font-size:23px}
+ #tradeTick{font-size:10px}
+ #desk #micro .ticker small{font-size:10px}
+}
+</style>
 <main data-site-build="btc-direction-2026-12-22"><header><div><svg id="emblem" viewBox="0 0 56 56" aria-hidden="true">
 <defs><linearGradient id="prism" x2="1" y2="1"><stop stop-color="#37ffd0"/><stop offset=".5" stop-color="#4adfff"/><stop offset="1" stop-color="#9472ff"/></linearGradient></defs>
 <path d="M28 2 51 15V41L28 54 5 41V15Z" fill="#06172d" stroke="url(#prism)" stroke-width="2"/>
@@ -193,20 +230,14 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 <button data-min="60" aria-pressed="false"><span>1 hour</span><b>Waiting</b><em>—</em><svg viewBox="0 0 120 40" preserveAspectRatio="none" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg></button>
 </div>
 <details id="readGuide"><summary>Tap a timeframe to inspect it · How direction works</summary>Each card compares live spot with the current candle open, the last close with its open, and the latest closed price with three closes earlier. Moves within 10% of the average range of 12 completed candles count as flat. Three matching moves give Up or Down. One or two with no opposition give Leaning. Opposing moves give Mixed. All flat gives Neutral. These are trend descriptions, not win probabilities. Chart selection leaves the trading engine unchanged.</details>
-<div id="desk"><section class="card">
-<div class="ticker"><div><small>BTC / USD · Coinbase</small><div id="price">—</div></div><div><small id="windowLabel">15m left</small><div id="countdown">—</div></div></div>
-<div class="signalLine"><strong id="fastCall">WAITING</strong><b id="entryFlag">SKIP</b><small id="speedLabel">Fast call</small></div>
-<canvas id="trace" aria-label="BTC price since the selected candle opened"></canvas>
-<footer class="ticker"><div><small>Candle open</small><b id="openPx">—</b></div><div><small>Since open</small><b id="movePx">—</b></div></footer>
-<label>Max 15m price (¢) <input id="maxCost" type="number" min="1" max="99" step="1" inputmode="numeric" placeholder="Limit"></label>
-<div id="costNote"></div><small id="deskQuote"></small>
-</section><section class="card" id="micro">
-<header><small>Short-term direction</small><div id="speeds" role="group" aria-label="Candle duration"><button data-sec="10" aria-pressed="false">10s</button> <button data-sec="30" aria-pressed="false">30s</button> <button data-sec="60" aria-pressed="true">1m</button></div></header>
-<div class="ticker"><b id="votes"></b><label>Zoom <input type="range" min="10" max="60" value="30" id="zoomBars" aria-label="Visible candles"></label></div>
-<canvas id="microChart" aria-label="Short-term BTC candles"></canvas>
-<small id="fastNote"></small>
-<div id="power"></div><div id="meter" hidden><div id="buyFill"></div></div><small id="deskWhy"></small>
-</section></div>
+<div id="desk"><section class="card" id="micro">
+<div class="ticker"><div><small>BTC / USD · Coinbase</small><div id="price">—</div><span id="tradeTick"></span></div><div><small id="windowLabel">15m left</small><div id="countdown">—</div></div></div><div class="signalLine"><strong id="fastCall">WAITING</strong><b id="entryFlag">SKIP</b><small id="speedLabel">Fast call</small></div>
+<div class="toolsRow"><div id="speeds" role="group" aria-label="Candle duration"><button data-sec="10" aria-pressed="false">10s</button> <button data-sec="30" aria-pressed="false">30s</button> <button data-sec="60" aria-pressed="true">1m</button></div><label>Zoom <input type="range" min="10" max="60" value="30" id="zoomBars" aria-label="Visible candles"></label></div>
+<div id="pair"><div><div class="caption">BTC line<select aria-label="Line history" id="pathRange"><option value="60">1 min</option><option value="300">5 min</option><option value="round">Round</option></select></div>
+<div class="plotBox"><canvas id="trace" aria-label="BTC live price line"></canvas><span id="orb" aria-hidden="true" hidden></span></div></div>
+<div><div class="caption">Candles <span id="barLabel"></span></div><canvas id="microChart" aria-label="Short-term BTC candles"></canvas></div></div>
+<div class="ticker"><b id="votes"></b><small id="fastNote"></small></div><footer class="ticker"><div><small>Candle open</small><b id="openPx">—</b></div><div><small>Since open</small><b id="movePx">—</b></div></footer>
+<div class="extras"><div><label>Max 15m price (¢) <input id="maxCost" type="number" min="1" max="99" step="1" inputmode="numeric" placeholder="Limit"></label><div id="costNote"></div><small id="deskQuote"></small></div><div><div id="power"></div><div id="meter" hidden><div id="buyFill"></div></div><small id="deskWhy"></small></div></div></section></div>
 <section class="card" id="positionBox">
 <header><strong>Paper position</strong><small>BTC / USD · This tab only</small></header>
 <form id="positionForm">
@@ -442,6 +473,7 @@ function queueLiveChart(){
   livePaintPending=false;
   const fresh=coinbaseQuality(Date.now()).state==='fresh';
   for(const f of selectedChartFrames())draw(f,true,fresh);
+  window.mmDrawTape?.();window.mmDrawBars?.();
  });
 }
 let candleRefreshBusy=false;
@@ -524,7 +556,7 @@ function applyCoinbaseTrade(m,receivedAt){
  spot=p;lastTrade=t;coinbaseReceivedAt=receivedAt;
  const fresh=ageOk(receivedAt,t,10000);
  renderLivePrice(fresh?'fresh':'delayed');queueLiveChart();
- window.mmShortTrade?.(t,p,streamGap,fresh);
+ window.mmAddTick?.(t,p,streamGap,fresh);window.mmShortTrade?.(t,p,streamGap,fresh);
  recordFlow(m,t,q,p);trades.push({t,q,buy:m.side==='sell'});
  for(const f of hourlyChartFrames){const a=data[f]??(data[f]=[]),bucket=Math.floor(t/1000/(f*60))*f*60,c=a.at(-1);
   if(c&&bucket===c.t&&!c.final){c.h=Math.max(c.h,p);c.l=Math.min(c.l,p);c.c=p}
@@ -566,7 +598,7 @@ function spotTiming(now){
 }
 const krFeed=watchedSocket('wss://ws.kraken.com/v2',{method:'subscribe',params:{channel:'trade',symbol:['BTC/USD'],snapshot:true}},applyKrakenTrades,()=>{krakenTradeId=-1});
 function watchFeeds(){cbFeed.check();krFeed.check()}
-function plot(id,fn){let c=$(id),r=c.getBoundingClientRect(),d=devicePixelRatio||1;if(r.width<1)return;c.width=r.width*d;c.height=r.height*d;let ctx=c.getContext('2d');ctx.scale(d,d);ctx.font='11px system-ui';fn(ctx,r.width,r.height)}
+function plot(id,fn){let c=$(id),r=c.getBoundingClientRect(),d=devicePixelRatio||1;if(r.width<1)return;if(c.width!==Math.floor(r.width*d)||c.height!==Math.floor(r.height*d)){c.width=r.width*d;c.height=r.height*d}let ctx=c.getContext('2d');ctx.setTransform(d,0,0,d,0,0);ctx.clearRect(0,0,r.width,r.height);ctx.beginPath();ctx.font='11px system-ui';fn(ctx,r.width,r.height)}
 function advanced(){let now=Date.now(),timing=spotTiming(now),fresh=!!timing.coinbase;const kr=krakenQuality(now);$('krakenPrice').textContent=kr.state==='fresh'?money(kraken):kr.state==='delayed'?money(kraken)+' (delayed)':'—';$('krakenDiff').textContent=timing.spotDifferenceUsd!==null?'Kraken − Coinbase '+timing.spotDifferenceUsd.toFixed(2)+' USD · trades '+timing.eventTimeSkewMs+' ms apart':timing.eventTimeSkewMs!==null?'Spot comparison withheld: trades '+(timing.eventTimeSkewMs/1000).toFixed(1)+' s apart':feedLabel('Kraken',kr)+' · comparison needs two fresh trades';$('cvdValue').textContent=fresh?cumulative.toFixed(3)+' BTC':'Stale';$('feedAge').textContent=fresh&&Number.isFinite(delivery)?delivery+' ms':'—';
 plot('cvdChart',(ctx,w,h)=>{if(cvd.length<2)return;let lo=Math.min(0,...cvd.map(x=>x.v)),hi=Math.max(0,...cvd.map(x=>x.v)),y=v=>8+(hi-v)/(hi-lo||1)*(h-25);ctx.strokeStyle='#566477';ctx.beginPath();ctx.moveTo(0,y(0));ctx.lineTo(w,y(0));ctx.stroke();ctx.strokeStyle='#60a5fa';ctx.beginPath();cvd.forEach((x,i)=>{let px=i/(cvd.length-1)*(w-45);i?ctx.lineTo(px,y(x.v)):ctx.moveTo(px,y(x.v))});ctx.stroke();ctx.fillStyle='#9eacbe';ctx.fillText(hi.toFixed(2),w-42,12);ctx.fillText(lo.toFixed(2),w-42,h-5)});
 plot('heatChart',(ctx,w,h)=>{let all=heat.flatMap(x=>x.a);if(!all.length)return;let lo=Math.min(...all.map(x=>x.p)),hi=Math.max(...all.map(x=>x.p)),mx=Math.max(...all.map(x=>x.q)),pw=w-65,dx=pw/120,y=p=>8+(hi-p)/(hi-lo||1)*(h-22);heat.forEach((s,i)=>s.a.forEach(x=>{ctx.globalAlpha=.15+.85*Math.sqrt(x.q/mx);ctx.fillStyle=x.b?'#22c55e':'#ef4444';ctx.fillRect(pw-(heat.length-i)*dx,y(x.p),Math.max(1,dx),3)}));ctx.globalAlpha=1;ctx.fillStyle='#9eacbe';ctx.fillText(hi.toFixed(0),pw+3,12);ctx.fillText(lo.toFixed(0),pw+3,h-5);if(fresh&&spot>=lo&&spot<=hi){ctx.strokeStyle='#fff';ctx.beginPath();ctx.moveTo(0,y(spot));ctx.lineTo(pw,y(spot));ctx.stroke()}});
@@ -860,23 +892,59 @@ function readFrame(f,now){
  const [label,side]=describe(moves.map(v=>Math.abs(v)<=noise?0:Math.sign(v)));
  return {label,side,open,delta,start};
 }
-function trace(s,now){
+const tape=[];
+let lastPx=NaN;
+function addTick(t,p,gap,ok){
+ if(gap||!ok){tape.length=0;lastPx=NaN}
+ if(!ok)return;
+ if(p!==lastPx){
+  const rising=p>lastPx,delta=p-lastPx;
+  $('price').dataset.tick=!Number.isFinite(lastPx)?'':rising?'up':'down';
+  $('tradeTick').className=!Number.isFinite(lastPx)?'':rising?'up':'down';
+  setLiveText($('tradeTick'),Number.isFinite(delta)?(rising?'▲ +':'▼ −')+money(Math.abs(delta))+' last move':'Live BTC / USD');
+  lastPx=p;
+ }
+ const time=t/1000;
+ if(tape.length&&time-tape.at(-1)[0]<.08)tape[tape.length-1]=[tape.at(-1)[0],p];
+ else tape.push([time,p]);
+ while(tape.length&&time-tape[0][0]>301)tape.shift();
+}
+window.mmAddTick=addTick;
+function drawTape(){
+ const now=Date.now(),end=now/1000,mode=$('pathRange').value||'60',round=mode==='round',orb=$('orb');
+ const start=round?Math.floor(end/(selected*60))*selected*60:end-Number(mode);
+ const live=coinbaseQuality(now).state==='fresh'&&Number.isFinite(spot);
+ if(!live){orb.hidden=true;$('price').dataset.tick='';setLiveText($('tradeTick'),'Waiting for trades');lastPx=NaN}
  plot('trace',(ctx,w,h)=>{
-  if(!s){ctx.fillStyle='#a0b1bd';ctx.fillText('Waiting for fresh BTC data',6,h/2);return}
-  const series=[[s.start,s.open],...closedCandles(1).filter(c=>c.t>=s.start).map(c=>[c.t+60,c.c]),[now/1000,spot]];
-  const prices=series.map(p=>p[1]),lo=Math.min(...prices),hi=Math.max(...prices);
-  const x=t=>8+(w-18)*(t-s.start)/(selected*60),y=v=>14+(h-43)*(hi-v)/(hi-lo||1);
-  ctx.strokeStyle='#24323c';
-  for(let i=0;i<=4;i++){const xx=8+(w-18)*i/4;ctx.beginPath();ctx.moveTo(xx,8);ctx.lineTo(xx,h-22);ctx.stroke()}
-  ctx.fillStyle='#99adba';ctx.fillText('Open',4,h-5);ctx.fillText('Close',w-32,h-5);
-  ctx.strokeStyle='#8799a9';ctx.setLineDash([4,5]);ctx.beginPath();ctx.moveTo(0,y(s.open));ctx.lineTo(w,y(s.open));ctx.stroke();ctx.setLineDash([]);
-  const color=s.delta>=0?'#3de4b3':'#ff7186',end=x(now/1000);
-  ctx.beginPath();series.forEach(([t,v])=>ctx.lineTo(x(t),y(v)));ctx.lineWidth=2;ctx.strokeStyle=color;ctx.shadowBlur=9;ctx.shadowColor=color;ctx.stroke();ctx.shadowBlur=0;
-  const g=ctx.createLinearGradient(0,0,0,h);g.addColorStop(0,color+'45');g.addColorStop(1,color+'00');
-  ctx.lineTo(end,h-20);ctx.lineTo(8,h-20);ctx.closePath();ctx.fillStyle=g;ctx.fill();
-  ctx.beginPath();ctx.arc(end,y(spot),4,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();
+  if(!live){ctx.fillStyle='#a9bccb';ctx.fillText('Waiting for trades',4,h/2);return}
+  const recent=tape.filter(pt=>pt[0]>=start&&pt[0]<=end);
+  const cutoff=recent[0]?.[0]??end;
+  const points=closedCandles(1).filter(c=>c.t+60>=start&&c.t+60<cutoff).map(c=>[c.t+60,c.c]);
+  const first=data[selected]?.at(-1);
+  if(round&&first?.t===start)points.unshift([start,first.o]);
+  points.push(...recent,[end,spot]);
+  let lo=spot,hi=spot;
+  for(const [,v] of points){lo=Math.min(lo,v);hi=Math.max(hi,v)}
+  const pad=Math.max(.5,(hi-lo)*.12);lo-=pad;hi+=pad;
+  const left=8,right=w-15,base=h-23;
+  const x=t=>left+(right-left)*(t-start)/Math.max(.001,end-start),y=v=>9+(base-9)*(hi-v)/(hi-lo);
+  const color=spot>=points[0][1]?'#32ffb5':'#ff537d';
+  ctx.strokeStyle='#374c64';ctx.setLineDash([3,4]);ctx.beginPath();ctx.moveTo(0,y(spot));ctx.lineTo(w,y(spot));ctx.stroke();ctx.setLineDash([]);
+  ctx.beginPath();let prev=-1;
+  for(const [t,v] of points){
+   const px=x(t);
+   if(px-prev<.65&&t!==end)continue;
+   ctx.lineTo(px,y(v));prev=px;
+  }
+  ctx.lineWidth=2;ctx.strokeStyle=color;ctx.shadowBlur=8;ctx.shadowColor=color;ctx.stroke();ctx.shadowBlur=0;
+  const fill=ctx.createLinearGradient(0,0,0,base);fill.addColorStop(0,color+'52');fill.addColorStop(1,color+'04');
+  ctx.lineTo(right,base);ctx.lineTo(x(points[0][0]),base);ctx.closePath();ctx.fillStyle=fill;ctx.fill();
+  ctx.fillStyle='#a5bdd4';ctx.fillText(round?'Open':'−'+(mode==='60'?'1 min':'5 min'),3,h-5);ctx.fillText('Now',w-26,h-5);
+  orb.hidden=false;orb.style.color=color;orb.style.left=right+'px';orb.style.top=y(spot)+'px';
  });
 }
+window.mmDrawTape=drawTape;
+$('pathRange').onchange=drawTape;
 function refreshPulse(){
  const now=Date.now(),fresh=coinbaseQuality(now).state==='fresh'&&Number.isFinite(spot);
  let current=null;
@@ -903,7 +971,7 @@ function refreshPulse(){
  $('movePx').className=current?(current.delta>=0?'up':'down'):'';
  setLiveText($('engineLabel'),hourMode?'1H · EXPERIMENTAL':'15M · DECISION');
  setLiveText($('callLabel'),$(hourMode?'hourHeadline':'decisionHeadline').textContent);
- trace(current,now);
+ drawTape();
 }
 cards.forEach(card=>card.onclick=()=>{
  selected=Number(card.dataset.min);
@@ -954,13 +1022,14 @@ function signal(n,now){
 }
 function drawFast(){
  const count=Number($('zoomBars').value),a=bars(sec).slice(-count);
+ setLiveText($('barLabel'),(sec===60?'1m':sec+'s')+' × '+count);
  plot('microChart',(c,w,h)=>{
   if(!a.length||!fresh()){c.fillStyle='#9fadb9';c.fillText('Waiting for live trades',5,h/2);return}
   const hi=Math.max(...a.map(b=>b.h)),lo=Math.min(...a.map(b=>b.l)),span=Math.max(.01,hi-lo);
-  const width=w-78,step=width/count,y=p=>10+(hi-p)/span*(h-36);
+  const width=w<300?w-6:w-78,step=width/count,y=p=>10+(hi-p)/span*(h-36);
   c.font='10px monospace';
   for(let i=0;i<4;i++){
-   const p=hi-span*i/3;c.fillStyle='#202e39';c.fillRect(0,y(p),width,1);c.fillStyle='#a6b9c8';c.fillText(p.toFixed(2),width+4,y(p)+3);
+   const p=hi-span*i/3;c.fillStyle='#202e39';c.fillRect(0,y(p),width,1);c.fillStyle='#a6b9c8';if(w>=300)c.fillText(p.toFixed(2),width+4,y(p)+3);
   }
   a.forEach((b,i)=>{
    const x=(count-a.length+i+.5)*step;
@@ -972,6 +1041,8 @@ function drawFast(){
   if(a.length>1)c.fillText(stamp(a[0]),0,h-4);c.fillText(stamp(a.at(-1)),width-45,h-4);
  });
 }
+window.mmDrawBars=drawFast;
+window.addEventListener('resize',()=>{window.mmDrawTape();drawFast()});
 function showPosition(now){
  if(!pos)return;if(!fresh()&&!pos.done)pos.gap=true;
  const {side,entry,unit,best,hit,done,gap,speed}=pos,dir=side===1?'UP':'DOWN';
