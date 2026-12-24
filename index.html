@@ -299,6 +299,170 @@
   <p class="fine">Data sources: Coinbase Exchange (spot, public WS/REST) · Polymarket Gamma/CLOB + Polymarket US gateway (public REST) · Kalshi public API (browser-blocked — manual/proxy only) · Binance USD-M + Bybit public liquidation streams (observed events). Settlement: Polymarket intl — Chainlink BTC-USD TWAP; Kalshi — CF Benchmarks BRTI. Built for TASK-0059; single-screen main view added in TASK-0060; venue reference selector + status suppression added in TASK-0062.</p>
 </footer>
 
-<script src="app.js"></script>
+<template id="phone">
+<style>
+#spot{max-width:800px;margin:auto;padding:22px 16px 20px;font:15px system-ui;color:#f3f6ff;font-variant-numeric:tabular-nums}
+#spot .row{display:flex;align-items:center;justify-content:space-between}
+#spot small,#spot a{color:#9daec5;font-size:13px}
+#spot strong{font-size:19px}
+#spot i{color:#ffb647;font-style:normal}
+#spot output{display:block;font-weight:650;letter-spacing:-1.3px;font-size:clamp(32px,9vw,46px);margin:18px 0 3px}
+#spot nav{display:flex;gap:4px;padding:4px;background:#161e2a;border-radius:14px;margin:20px 0 8px}
+#spot button{flex:1;background:none;border:none;color:#acbbcf;font:bold 15px system-ui;border-radius:10px;height:44px;touch-action:manipulation;padding:0}
+#spot button[aria-pressed=true]{background:#ffbc56;color:#111622}
+#spot canvas{width:100%;height:clamp(230px,calc(100svh - 302px),630px);display:block}
+#spot .foot{border-top:1px solid #243044;margin-top:10px;padding:15px 0}
+</style>
+<section id="spot">
+<div class="row"><strong><i>₿</i> BTC / USD</strong><small id="feed">Connecting…</small></div>
+<output id="quote">—</output>
+<small>Coinbase spot · <span id="stamp">Waiting for price</span></small>
+<nav aria-label="Candle interval"><button value="60">1m</button><button value="300">5m</button><button value="900">15m</button><button value="3600">1h</button></nav>
+<canvas id="bars" role="img" aria-label="Bitcoin candlesticks"></canvas>
+<div class="row foot"><small id="hint"></small><a href="?view=full">Full terminal ↗</a></div>
+</section>
+</template>
+<script>
+(() => {
+  const view = new URLSearchParams(location.search).get('view');
+  if (view !== 'phone' && (view === 'full' || !matchMedia('(max-width: 820px), (pointer:coarse) and (max-width: 1024px)').matches)) {
+    const script = document.createElement('script');
+    script.src = 'app.js';
+    document.body.append(script);
+    return;
+  }
+  const $ = id => document.getElementById(id);
+  document.body.replaceChildren($('phone').content.cloneNode(true));
+  const canvas = $('bars'), ctx = canvas.getContext('2d');
+  const buttons = [...document.querySelectorAll('#spot button')];
+  const money = new Intl.NumberFormat('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const clock = new Intl.DateTimeFormat([], {hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+  let lastMessage=Date.now(), seconds = 60, data = [], tick, socket, request, retry, reconnect, pending, dirty = true;
+  const green = '#37d9ad', red = '#ff6b80', gray = '#91a3bc';
+  function merge(list, trade) {
+    const t = Math.floor(trade.time / seconds) * seconds;
+    const last = list.at(-1), p = trade.price;
+    if (!last || last.t < t) {
+      list.push({t,o:p,h:p,l:p,c:p});
+      if (list.length > 100) list.shift();
+    } else if (last.t === t) {
+      last.h = Math.max(last.h,p); last.l = Math.min(last.l,p); last.c = p;
+    }
+  }
+  async function historyBars() {
+    clearTimeout(retry);
+    request?.abort();
+    const ctrl = request = new AbortController();
+    const timeout = setTimeout(()=>ctrl.abort(),10000);
+    pending = [];
+    try {
+      const r = await fetch('https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity='+seconds,{signal:ctrl.signal,cache:'no-store'});
+      if (!r.ok) throw Error();
+      const rows = (await r.json()).filter(a=>a.slice(0,5).length===5 && a.slice(0,5).every(Number.isFinite)).sort((a,b)=>a[0]-b[0]).slice(-100);
+      if (ctrl !== request) return;
+      if (!rows.length) throw Error();
+      data = rows.map(([t,l,h,o,c])=>({t,l,h,o,c}));
+      if (tick && Date.now()-tick.time*1000 < 15000) merge(data,tick);
+      for (const trade of pending) merge(data,trade);
+      $('hint').textContent = buttons.find(b=>+b.value===seconds).textContent+' candles · Local time';
+      dirty = true;
+    } catch {
+      if (ctrl === request) {
+        dirty=true;
+        $('hint').textContent = 'History unavailable · Retrying';
+        retry = setTimeout(historyBars,8000);
+      }
+    } finally {
+      clearTimeout(timeout);
+      if (request === ctrl) pending = null;
+    }
+  }
+  function select(n) {
+    seconds = n;
+    for (const b of buttons) b.setAttribute('aria-pressed',String(+b.value===n));
+    data = [];
+    $('hint').textContent = 'Loading candles…';
+    draw(); historyBars();
+  }
+  buttons.forEach(b=>b.onclick=()=>{if (+b.value!==seconds) select(+b.value)});
+  function connect() {
+    clearTimeout(reconnect);
+    lastMessage=Date.now();
+    const ws = socket = new WebSocket('wss://ws-feed.exchange.coinbase.com');
+    ws.onopen = () => {
+      ws.send(JSON.stringify({type:'subscribe',product_ids:['BTC-USD'],channels:['ticker']}));
+      if (tick && !pending) historyBars();
+    };
+    ws.onmessage = e => {
+      if (socket!==ws) return;
+      lastMessage=Date.now();
+      const m = JSON.parse(e.data);
+      if (m.type!=='ticker' || m.product_id!=='BTC-USD') return;
+      const time = Date.parse(m.time)/1000, price = +m.price;
+      if (!Number.isFinite(time) || !Number.isFinite(price) || price<=0 || time < tick?.time) return;
+      tick = {time,price};
+      pending?.push(tick); merge(data,tick); dirty = true;
+    };
+    ws.onclose = () => {
+      if (socket===ws) reconnect = setTimeout(connect,3000);
+    };
+  }
+  function draw() {
+    const w = canvas.clientWidth, h = canvas.clientHeight, ratio = Math.min(devicePixelRatio,2);
+    if (!w || !h) return;
+    if (canvas.width!==Math.round(w*ratio) || canvas.height!==Math.round(h*ratio)) {
+      canvas.width=Math.round(w*ratio); canvas.height=Math.round(h*ratio);
+    }
+    ctx.setTransform(ratio,0,0,ratio,0,0); ctx.clearRect(0,0,w,h);
+    ctx.font='11px system-ui'; ctx.textBaseline='middle'; ctx.textAlign='center';
+    if (!data.length) {ctx.fillStyle=gray;ctx.fillText($('hint').textContent,w/2,h/2);return}
+    const right=w-78, bottom=h-30, count=Math.max(20,Math.floor(right/8)), step=right/count;
+    const end=data.at(-1).t, bars=data.filter(b=>end-b.t<count*seconds);
+    const hi=Math.max(...bars.map(b=>b.h)),lo=Math.min(...bars.map(b=>b.l)),pad=Math.max(1,(hi-lo)*.12);
+    const y=p=>12+(hi+pad-p)/(hi-lo+2*pad)*(bottom-22);
+    for(let i=0;i<=5;i++){
+      const v=hi+pad-(hi-lo+2*pad)*i/5;
+      ctx.fillStyle='#202b39';ctx.fillRect(0,y(v),right,1);
+      if(Math.abs(y(v)-y(bars.at(-1).c))>18){ctx.fillStyle=gray;ctx.fillText(money.format(v),right+39,y(v))}
+    }
+    for (const b of bars) {
+      const x=right-step*(.5+(end-b.t)/seconds);
+      ctx.fillStyle=b.c>=b.o?green:red;
+      ctx.fillRect(x-.6,y(b.h),1.2,Math.max(1,y(b.l)-y(b.h)));
+      ctx.fillRect(x-step*.33,y(Math.max(b.o,b.c)),step*.66,Math.max(1.5,Math.abs(y(b.o)-y(b.c))));
+    }
+    const last=bars.at(-1), py=y(last.c);
+    ctx.fillStyle=last.c>=last.o?green:red;
+    for(let x=0;x<right;x+=6)ctx.fillRect(x,py,3,1);
+    ctx.fillRect(right,py-10,78,20);ctx.fillStyle='#07131e';ctx.fillText(money.format(last.c),right+39,py);
+    ctx.fillStyle=gray;
+    for(let k=0;k<4;k++){
+      const offset=Math.round(2+k*(count-5)/3);
+      ctx.fillText(clock.format((end-offset*seconds)*1000),right-(offset+.5)*step,h-11);
+    }
+  }
+  function refresh() {
+    if(document.hidden)return;
+    if (Date.now()-lastMessage>30000 && socket?.readyState<2) socket.close();
+    const fresh=tick && Date.now()-tick.time*1000<15000 && socket?.readyState===1;
+    const label=fresh?'● Live':tick?'● Delayed':socket?.readyState===1?'Waiting for tick':'Connecting…';
+    if($('feed').textContent!==label){$('feed').textContent=label;$('feed').style.color=fresh?green:'#ffbc56'}
+    if(!dirty)return;
+    dirty=false;
+    const value=tick?.price ?? data.at(-1)?.c;
+    $('quote').textContent=value?'$'+money.format(value):'—';
+    $('stamp').textContent=tick?'Last trade '+new Date(tick.time*1000).toLocaleTimeString():value?'Last candle':'Waiting for price';
+    draw();
+  }
+  function resume(){
+    if(document.hidden)return;
+    socket?.close(); connect(); historyBars();
+  }
+  document.addEventListener('visibilitychange',resume);
+  window.addEventListener('online',resume);
+  new ResizeObserver(()=>dirty=true).observe(canvas);
+  select(60);connect();setInterval(refresh,200);
+})();
+</script>
 </body>
 </html>
