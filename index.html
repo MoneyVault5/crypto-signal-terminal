@@ -325,6 +325,7 @@
 <script>
 (() => {
   const view = new URLSearchParams(location.search).get('view');
+  if (!view) { location.replace('live-desk.html'); return; }
   if (view !== 'phone' && (view === 'full' || !matchMedia('(max-width: 820px), (pointer:coarse) and (max-width: 1024px)').matches)) {
     const script = document.createElement('script');
     script.src = 'app.js';
