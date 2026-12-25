@@ -239,27 +239,64 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 #askPair b{font:700 clamp(16px,4.7vw,23px) var(--mono);letter-spacing:-.04em}
 #askStatus{color:#abc0d4;font-weight:400}
 #mmLogin{scroll-margin-top:110px}
-</style><main data-site-build="btc-direction-2026-12-22"><header><div><svg id="emblem" viewBox="0 0 56 56" aria-hidden="true">
+</style>
+<style>
+#desk{grid-template-columns:minmax(0,1fr);margin-top:4px}
+#desk #micro{padding:12px}
+#desk .signalLine{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:4px 0 8px}
+#desk #speeds{display:flex;gap:4px;margin-left:0}
+#desk #speeds button{padding:6px 10px;min-height:40px;font-size:14px}
+#desk #speedLabel{font-size:11px}
+#quickStrike{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:5px 8px;margin:6px 0 8px;padding:8px;background:#081424;border:1px solid #2d4962;border-radius:8px;}
+#quickStrike[hidden],#quickHourStrike[hidden]{display:none!important}
+#quickStrike>label{font-weight:700;font-size:14px;color:#f3d77e;margin:0;line-height:1.3}
+#quickStrike #targetMode{min-width:0;width:100%;font-size:12px;padding:6px;border:1px solid #344963;background:#101f32;color:#d7e9fb;border-radius:6px}
+#quickStrike #strikeForm{grid-column:1/-1;display:flex;gap:5px;align-items:center;margin:0}
+#desk #quickStrike #strike{font-size:16px;flex:1 1 0;min-width:0;width:auto;padding:8px}
+#quickStrike button{white-space:nowrap;padding:8px 11px;min-height:40px}
+#quickStrike #strikeStatus{grid-column:1/-1;color:#a1bfd9;font-size:11px;line-height:1.2;overflow-wrap:anywhere}
+#quickStrike #distance{grid-column:1/-1;font-size:12px;color:#f1d570}
+#quickHourStrike{padding:8px;border:1px solid #2d4962;border-radius:8px;margin:6px 0}
+#quickHourValue{display:block;font-size:18px;color:#f3d77e}
+#pair{margin:5px 0;gap:10px}
+#pair .caption{font-size:12px;min-height:36px;margin-bottom:3px}
+#candleSpeed{font:700 13px system-ui;color:#5cf3ff;background:#081424;border:1px solid #2d4962;padding:6px 8px;border-radius:6px;min-height:36px}
+#desk #micro #pair canvas{height:clamp(170px,28vh,330px)}
+#pulse{margin-top:12px}
+@media(max-width:700px){
+ main{padding:8px}main>header{padding-bottom:6px;margin-bottom:5px}
+ main>header #status{font-size:10px;line-height:1.1}
+ #desk #micro{padding:8px}
+ #desk #micro #pair canvas{height:clamp(150px,23vh,210px)}
+ #desk .ticker small{font-size:10px}
+ #desk #speedLabel{font-size:10px}
+ #desk #speeds button{min-height:38px}
+ #pair{gap:5px}#pair .caption{font-size:11px;gap:3px}
+ #pathRange,#candleSpeed{font-size:12px;padding:4px;min-height:34px;max-width:59%}
+ #quickStrike{padding:6px;gap:4px}
+}
+</style>
+<main data-site-build="btc-direction-2026-12-25"><header><div><svg id="emblem" viewBox="0 0 56 56" aria-hidden="true">
 <defs><linearGradient id="prism" x2="1" y2="1"><stop stop-color="#37ffd0"/><stop offset=".5" stop-color="#4adfff"/><stop offset="1" stop-color="#9472ff"/></linearGradient></defs>
 <path d="M28 2 51 15V41L28 54 5 41V15Z" fill="#06172d" stroke="url(#prism)" stroke-width="2"/>
 <path d="M11 35 21 16 28 29 35 16 45 35H39L35 27 28 40 21 27 17 35Z" fill="url(#prism)"/>
 <path d="M2 26V14L15 6M54 30V42L41 50" fill="none" stroke="#a5eaff"/></svg><h1><span>BTC</span> Market Mechanics</h1><small>Coinbase BTC-USD · analysis only · no trade execution</small></div><span id="status" role="status">Connecting…</span><a style="color:#93c5fd" href="./">Original terminal</a></header>
+<div id="desk"><section class="card" id="micro">
+<div class="ticker"><div><small>BTC / USD · Coinbase</small><div id="price">—</div><span id="tradeTick"></span></div><div><small id="windowLabel">15m left</small><div id="countdown">—</div></div></div><div class="signalLine"><strong id="fastCall">WAITING</strong><div id="speeds" role="group" aria-label="Direction call timeframe"><button data-sec="60" aria-pressed="true">1m</button><button data-sec="300" aria-pressed="false">5m</button></div><b id="entryFlag">SKIP</b><small id="speedLabel">Fast call</small></div><div id="quickStrike" class="quarter-summary"><label for="strike">Price to beat <small>· 15m contract</small></label><select id="targetMode" aria-label="Target source"><option value="kalshi">Kalshi automatic</option><option value="poly">Polymarket global automatic</option><option value="manual">Manual</option></select><form id="strikeForm"><input id="strike" aria-label="Price to beat" type="number" min=".01" step=".01" required placeholder="Enter BTC price" inputmode="decimal"><button type="submit">Apply</button><button type="button" id="clearStrike">Clear</button></form><small id="strikeStatus" role="status"></small><small id="distance">Spot difference —</small></div><div id="quickHourStrike" hidden><small>Hourly contract · price to beat</small><strong id="quickHourValue">—</strong></div>
+
+<div id="pair"><div><div class="caption">BTC line<select aria-label="Line history" id="pathRange"><option value="60">1 min</option><option value="300">5 min</option><option value="round">Round</option></select></div>
+<div class="plotBox"><canvas id="trace" aria-label="BTC live price line"></canvas><span id="orb" aria-hidden="true" hidden></span></div></div>
+<div><div class="caption">Candles <select id="candleSpeed" aria-label="Candle timeframe"><option value="60" selected>1m</option><option value="300">5m</option><option value="900">15m</option><option value="10">10s</option><option value="30">30s</option></select></div><canvas id="microChart" aria-label="Short-term BTC candles"></canvas></div></div>
+<div class="toolsRow"><small id="barLabel"></small><label>Zoom <input type="range" min="10" max="60" value="30" id="zoomBars" aria-label="Visible candles"></label></div><div id="askHead"><span id="askMarket">Kalshi · 15m asks</span><span id="askStatus"></span><a id="askLogin" href="#mmLogin">Sign in for prices</a></div>
+<div id="askPair" role="group" aria-label="Kalshi contract asking prices"><div class="up">▲ UP <b id="askUp">—¢</b></div><div class="down">▼ DOWN <b id="askDown">—¢</b></div></div>
+<div class="ticker"><b id="votes"></b><small id="fastNote"></small></div><footer class="ticker"><div><small>Candle open</small><b id="openPx">—</b></div><div><small>Since open</small><b id="movePx">—</b></div></footer>
+<div class="extras"><div><label>Max 15m price (¢) <input id="maxCost" type="number" min="1" max="99" step="1" inputmode="numeric" placeholder="Limit"></label><div id="costNote"></div><small id="deskQuote"></small></div><div><div id="power"></div><div id="meter" hidden><div id="buyFill"></div></div><small id="deskWhy"></small></div></div></section></div>
 <div id="pulse" role="group" aria-label="BTC direction by timeframe">
 <button data-min="5" aria-pressed="false"><span>5 min</span><b>Waiting</b><em>—</em><svg viewBox="0 0 120 40" preserveAspectRatio="none" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg></button>
 <button data-min="15" aria-pressed="true"><span>15 min</span><b>Waiting</b><em>—</em><svg viewBox="0 0 120 40" preserveAspectRatio="none" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg></button>
 <button data-min="60" aria-pressed="false"><span>1 hour</span><b>Waiting</b><em>—</em><svg viewBox="0 0 120 40" preserveAspectRatio="none" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg></button>
 </div>
 <details id="readGuide"><summary>Tap a timeframe to inspect it · How direction works</summary>Each card compares live spot with the current candle open, the last close with its open, and the latest closed price with three closes earlier. Moves within 10% of the average range of 12 completed candles count as flat. Three matching moves give Up or Down. One or two with no opposition give Leaning. Opposing moves give Mixed. All flat gives Neutral. These are trend descriptions, not win probabilities. Chart selection leaves the trading engine unchanged.</details>
-<div id="desk"><section class="card" id="micro">
-<div class="ticker"><div><small>BTC / USD · Coinbase</small><div id="price">—</div><span id="tradeTick"></span></div><div><small id="windowLabel">15m left</small><div id="countdown">—</div></div></div><div class="signalLine"><strong id="fastCall">WAITING</strong><b id="entryFlag">SKIP</b><small id="speedLabel">Fast call</small></div>
-<div id="askHead"><span id="askMarket">Kalshi · 15m asks</span><span id="askStatus"></span><a id="askLogin" href="#mmLogin">Sign in for prices</a></div>
-<div id="askPair" role="group" aria-label="Kalshi contract asking prices"><div class="up">▲ UP <b id="askUp">—¢</b></div><div class="down">▼ DOWN <b id="askDown">—¢</b></div></div>
-<div class="toolsRow"><div id="speeds" role="group" aria-label="Candle duration"><button data-sec="10" aria-pressed="false">10s</button> <button data-sec="30" aria-pressed="false">30s</button> <button data-sec="60" aria-pressed="true">1m</button></div><label>Zoom <input type="range" min="10" max="60" value="30" id="zoomBars" aria-label="Visible candles"></label></div>
-<div id="pair"><div><div class="caption">BTC line<select aria-label="Line history" id="pathRange"><option value="60">1 min</option><option value="300">5 min</option><option value="round">Round</option></select></div>
-<div class="plotBox"><canvas id="trace" aria-label="BTC live price line"></canvas><span id="orb" aria-hidden="true" hidden></span></div></div>
-<div><div class="caption">Candles <span id="barLabel"></span></div><canvas id="microChart" aria-label="Short-term BTC candles"></canvas></div></div>
-<div class="ticker"><b id="votes"></b><small id="fastNote"></small></div><footer class="ticker"><div><small>Candle open</small><b id="openPx">—</b></div><div><small>Since open</small><b id="movePx">—</b></div></footer>
-<div class="extras"><div><label>Max 15m price (¢) <input id="maxCost" type="number" min="1" max="99" step="1" inputmode="numeric" placeholder="Limit"></label><div id="costNote"></div><small id="deskQuote"></small></div><div><div id="power"></div><div id="meter" hidden><div id="buyFill"></div></div><small id="deskWhy"></small></div></div></section></div>
 <section class="card" id="positionBox">
 <header><strong>Paper position</strong><small>BTC / USD · This tab only</small></header>
 <form id="positionForm">
@@ -274,7 +311,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 </section>
 
 <div id="callRow"><small id="engineLabel"></small><strong id="callLabel"></strong><a href="#decisionPanel">Decision details ↓</a></div>
-<div id="tradingModes" role="group" aria-label="Trading mode"><button id="mode15" type="button" aria-pressed="true">15-Minute Trading</button><button id="modeHour" type="button" aria-pressed="false">1-Hour Trading</button></div><div class="grid summary-grid"><div class="card quarter-summary"><small>Price to beat · current 15m window</small><div style="margin:6px 0"><select id="targetMode" aria-label="Target source" style="background:#202c3b;color:white;padding:7px;border-radius:6px;width:100%"><option value="kalshi">Kalshi automatic</option><option value="poly">Polymarket global automatic</option><option value="manual">Manual</option></select></div><form id="strikeForm" style="display:flex;gap:6px;flex-wrap:wrap"><input id="strike" aria-label="Price to beat" type="number" min=".01" step=".01" required placeholder="Enter reference" style="flex:1;min-width:100px"><button type="submit">Apply</button><button type="button" id="clearStrike">Clear</button></form><small id="strikeStatus" role="status" style="display:block"></small><small id="distance">Spot difference —</small></div><div class="card quarter-summary"><small>Next UTC quarter-hour boundary</small><div class="value" id="clock">—</div><small>Quarter-hour clock · verify venue expiry</small></div></div>
+<div id="tradingModes" role="group" aria-label="Trading mode"><button id="mode15" type="button" aria-pressed="true">15-Minute Trading</button><button id="modeHour" type="button" aria-pressed="false">1-Hour Trading</button></div><div class="grid summary-grid"><div class="card quarter-summary"><small>Next UTC quarter-hour boundary</small><div class="value" id="clock">—</div><small>Quarter-hour clock · verify venue expiry</small></div></div>
 <section class="card" id="structureWatch"><header><div><small>LIVE STRUCTURE WATCH · updates every second · <a class="decisionJump" href="#decisionPanel">Jump to decision</a></small><h2 style="margin:4px 0">Multi-timeframe structure</h2></div><button id="swReset" type="button">Reset observations</button></header><div class="grid" id="swFrames"><div class="swTile"><small>15 MIN · MARKET DIRECTION</small><b id="swTrend15">—</b><strong id="swState15">Collecting data…</strong><p id="swWhy15"></p><small id="swLevels15">—</small><small id="swVol15">—</small></div><div class="swTile"><small>5 MIN · SETUP &amp; CONFIRMATION</small><b id="swTrend5">—</b><strong id="swState5">Collecting data…</strong><p id="swWhy5"></p><small id="swLevels5">—</small><small id="swVol5">—</small></div><div class="swTile"><small>1 MIN · ENTRY TIMING</small><b id="swTrend1">—</b><strong id="swState1">Collecting data…</strong><p id="swWhy1"></p><small id="swLevels1">—</small><small id="swVol1">—</small></div></div><div class="decisionPanel" id="decisionPanel" data-release="market-mechanics-2026-12-12a" data-build="decision-validation-2026-12-09a" data-state="WAIT">
 <section id="hourPanel" class="decisionPanel" aria-label="Experimental hourly decision">
 <div class="decisionPrimary"><strong class="decisionHeadline" id="hourHeadline" role="status">WAIT</strong><small>1-HOUR · EXPERIMENTAL · PAPER ONLY</small></div>
@@ -314,13 +351,13 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 <script>
 const dollars=new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'});
 const $=id=>document.getElementById(id), money=n=>Number.isFinite(n)?dollars.format(n):'—', frames=[1,5,15], data={}, info={}, views={}, trades=[];let spot=NaN,lastTrade=0,book=null,bookAt=0,flowStart=0,historyAt=0,errors='', lastHistory=0;
-let targetMeta=null,appliedStrike=NaN, targetWindow=Math.floor(Date.now()/900000)*900000, targetSource='manual', targetRequest=0,targetBusy=false,targetLastPoll=0,targetEnd=targetWindow+900000;
+let strikeDraft=false,targetMeta=null,appliedStrike=NaN, targetWindow=Math.floor(Date.now()/900000)*900000, targetSource='manual', targetRequest=0,targetBusy=false,targetLastPoll=0,targetEnd=targetWindow+900000;
 const strike=()=>Math.floor(Date.now()/900000)*900000===targetWindow?appliedStrike:NaN;
 const mode=$('targetMode');try{mode.value=localStorage.getItem('mechanicsTargetMode')||'kalshi'}catch{}
 function targetMessage(s){$('strikeStatus').textContent=s}
-function resetTarget(){targetMeta=null;targetRequest++;targetBusy=false;targetLastPoll=0;appliedStrike=NaN;targetSource=mode.value;targetWindow=Math.floor(Date.now()/900000)*900000;targetEnd=targetWindow+900000;$('strike').value='';targetMessage(mode.value==='manual'?'Enter target for this window.':'Waiting for '+mode.options[mode.selectedIndex].text+' target…')}
-function applyStrike(){let v=Number($('strike').value);if(!Number.isFinite(v)||v<=0){targetMessage('Enter a positive price.');return}resetTarget();appliedStrike=v;targetSource='manual override';$('strike').value=String(v);targetMessage('Manual override · '+money(v)+' · current window only');render()}
-$('strikeForm').onsubmit=e=>{e.preventDefault();applyStrike()};$('strike').oninput=()=>targetMessage('Press Enter or Apply for a manual override.');$('clearStrike').onclick=()=>{resetTarget();pollTarget();render()};mode.onchange=()=>{try{localStorage.setItem('mechanicsTargetMode',mode.value)}catch{}resetTarget();pollTarget();render()};
+function resetTarget(){strikeDraft=false;targetMeta=null;targetRequest++;targetBusy=false;targetLastPoll=0;appliedStrike=NaN;targetSource=mode.value;targetWindow=Math.floor(Date.now()/900000)*900000;targetEnd=targetWindow+900000;$('strike').value='';targetMessage(mode.value==='manual'?'Enter target for this window.':'Waiting for '+mode.options[mode.selectedIndex].text+' target…')}
+function applyStrike(){let v=Number($('strike').value);if(!Number.isFinite(v)||v<=0){targetMessage('Enter a positive price.');return}resetTarget();appliedStrike=v;targetSource='manual override';$('strike').value=String(v);targetMessage('Manual override · '+money(v)+' · current window only');render();window.mmDrawTape?.();window.mmDrawBars?.()}
+$('strikeForm').onsubmit=e=>{e.preventDefault();applyStrike()};$('strike').oninput=()=>{strikeDraft=true;targetRequest++;targetBusy=false;targetMessage('Press Enter or Apply for a manual override.')};$('clearStrike').onclick=()=>{resetTarget();pollTarget();render();window.mmDrawTape?.();window.mmDrawBars?.()};mode.onchange=()=>{try{localStorage.setItem('mechanicsTargetMode',mode.value)}catch{}resetTarget();pollTarget();render()};
 // Only set to true after deploying and verifying the signed-in Supabase relay.
 const hasKalshiRelay = true;
 const marketWindowMs = 900000;
@@ -365,7 +402,7 @@ async function readVenueTarget(platform, win){
 async function pollTarget(){
   const win=Math.floor(Date.now()/marketWindowMs)*marketWindowMs;
   if(win!==targetWindow){targetRetryMs=5000;resetTarget()}
-  if(mode.value==='manual'||targetSource==='manual override'||targetBusy||
+  if(strikeDraft||mode.value==='manual'||targetSource==='manual override'||targetBusy||
     Date.now()-targetLastPoll<targetRetryMs||Number.isFinite(appliedStrike))return;
   targetBusy=true;targetLastPoll=Date.now();
   const token=++targetRequest,platform=mode.value;
@@ -385,6 +422,13 @@ async function pollTarget(){
 }
 
 let hourMode=false;
+function deskStrike(){return hourMode?(window.BTCHourlyUI?.current(Date.now())?.strike??NaN):strike()}
+function drawDeskStrike(ctx,width,y,ptb){
+ if(!Number.isFinite(ptb))return;
+ const yy=y(ptb);ctx.strokeStyle='#eab308';ctx.lineWidth=1.5;ctx.setLineDash([5,4]);
+ ctx.beginPath();ctx.moveTo(0,yy);ctx.lineTo(width,yy);ctx.stroke();ctx.setLineDash([]);
+ ctx.fillStyle='#eab308';ctx.font='bold 10px system-ui';ctx.textAlign='left';ctx.fillText('PTB '+money(ptb),3,Math.max(11,yy-4),Math.max(10,width-4));ctx.lineWidth=1;
+}
 const hourlyChartFrames=[1,5,15,60,240],hourHistory={60:[],240:[]};
 const selectedChartFrames=()=>hourMode?hourlyChartFrames:frames;
 function selectTradingMode(hour){
@@ -968,6 +1012,7 @@ function drawTape(){
   points.push(...recent,[end,spot]);
   let lo=spot,hi=spot;
   for(const [,v] of points){lo=Math.min(lo,v);hi=Math.max(hi,v)}
+  const ptb=deskStrike();if(Number.isFinite(ptb)){lo=Math.min(lo,ptb);hi=Math.max(hi,ptb)}
   const pad=Math.max(.5,(hi-lo)*.12);lo-=pad;hi+=pad;
   const {width,y,base}=chartScale(ctx,w,h,lo,hi,start,end);const left=3,right=width-8;
   const x=t=>left+(right-left)*(t-start)/Math.max(.001,end-start);
@@ -983,6 +1028,7 @@ function drawTape(){
   const fill=ctx.createLinearGradient(0,0,0,base);fill.addColorStop(0,color+'52');fill.addColorStop(1,color+'04');
   ctx.lineTo(right,base);ctx.lineTo(x(points[0][0]),base);ctx.closePath();ctx.fillStyle=fill;ctx.fill();
 
+  drawDeskStrike(ctx,width,y,ptb);
   orb.hidden=false;orb.style.color=color;orb.style.left=right+'px';orb.style.top=y(spot)+'px';
  });
 }
@@ -1027,7 +1073,7 @@ refreshPulse();setInterval(refreshPulse,1000);
 <script>
 (()=>{
 const series={10:[],30:[]},speeds=[...document.querySelectorAll('#speeds button')];
-let sec=60,pos=null;
+let sec=60,candleSec=60,pos=null;
 const fresh=()=>coinbaseQuality(Date.now()).state==='fresh'&&Number.isFinite(spot);
 function resetShort(){
  series[10]=[];series[30]=[];
@@ -1054,7 +1100,8 @@ function onTrade(t,p,gap,ok){
  }
 }
 window.mmShortTrade=onTrade;window.mmShortReset=resetShort;
-function bars(n){return n===60?(data[1]||[]):series[n]}
+function bars(n){return n>=60?(data[n/60]||[]):(series[n]||[])}
+const durationText=n=>n>=60?(n/60)+'m':n+'s';
 function signal(n,now){
  if(!fresh())return 'NO DATA';
  const a=bars(n).filter(c=>c.final).slice(-3),start=Math.floor(now/1000/n)*n;
@@ -1064,19 +1111,21 @@ function signal(n,now){
  return a.filter(c=>(c.c-c.o)*net>0).length>=2?(net>0?'UP':'DOWN'):'MIXED';
 }
 function drawFast(){
- const count=Number($('zoomBars').value),a=bars(sec).slice(-count);
- setLiveText($('barLabel'),(sec===60?'1m':sec+'s')+' × '+count);
+ const count=Number($('zoomBars').value),a=bars(candleSec).slice(-count);
+ setLiveText($('barLabel'),durationText(candleSec)+' × '+count);
  plot('microChart',(c,w,h)=>{
   if(!a.length||!fresh()){c.fillStyle='#9fadb9';c.fillText('Waiting for live trades',5,h/2);return}
-  const hi=Math.max(...a.map(b=>b.h)),lo=Math.min(...a.map(b=>b.l)),span=Math.max(.01,hi-lo);
-  const start=a.at(-1).t-(count-1)*sec,pad=Math.max(.05,span*.06);
+  const ptb=deskStrike(),levels=a.flatMap(b=>[b.h,b.l]);if(Number.isFinite(ptb))levels.push(ptb);
+  const hi=Math.max(...levels),lo=Math.min(...levels),span=Math.max(.01,hi-lo);
+  const start=a.at(-1).t-(count-1)*candleSec,pad=Math.max(.05,span*.06);
   const {width,y}=window.mmChartScale(c,w,h,lo-pad,hi+pad,start,a.at(-1).t);
   const step=width/count;
   a.forEach((b,i)=>{
-   const x=((b.t-start)/sec+.5)*step;if(x<0) return;
+   const x=((b.t-start)/candleSec+.5)*step;if(x<0) return;
    c.fillStyle=b.c>=b.o?'#3de4b3':'#ff7186';c.fillRect(x-.6,y(b.h),1.2,Math.max(1,y(b.l)-y(b.h)));
    c.fillRect(x-step*.32,y(Math.max(b.o,b.c)),Math.max(1,step*.64),Math.max(1.6,Math.abs(y(b.o)-y(b.c))));
   });
+  drawDeskStrike(c,width,y,ptb);
  });
 }
 window.mmDrawBars=drawFast;
@@ -1135,9 +1184,10 @@ function showAsks(now,quarter){
 }
 function update(){
  const now=Date.now(),call=signal(sec,now),up=call==='UP',down=call==='DOWN';
+ $('quickStrike').hidden=hourMode;$('quickHourStrike').hidden=!hourMode;setLiveText($('quickHourValue'),money(deskStrike()));
  const show=(id,v)=>setLiveText($(id),v);
- show('speedLabel',(sec===60?'1m':sec+'s')+' fast call');show('fastCall',(up?'↑ ':down?'↓ ':'')+call);$('fastCall').className=up?'up':down?'down':'';
- show('fastNote',call==='BUILDING'?'Collecting 3 full '+sec+'s candles · first partial bar excluded':call==='NO DATA'?'Waiting for a fresh feed':sec+'s candles · last 3 closed · '+(sec-Math.floor(now/1000)%sec)+'s to close');
+ show('speedLabel',durationText(sec)+' call');show('fastCall',(up?'↑ ':down?'↓ ':'')+call);$('fastCall').className=up?'up':down?'down':'';
+ show('fastNote',call==='BUILDING'?'Waiting for 3 consecutive closed '+durationText(sec)+' candles':call==='NO DATA'?'Waiting for a fresh feed':durationText(sec)+' candles · last 3 closed · '+(sec-Math.floor(now/1000)%sec)+'s to close');
  const votes=[...document.querySelectorAll('#pulse button')].map(b=>b.dataset.side);
  show('votes',up||down?votes.filter(s=>s===call.toLowerCase()).length+'/3 timeframes agree':'No directional call');
  const quote=hourMode?null:currentKalshiBook(now),ask=quote?.sides?.[call]?.ask?.price,limit=Number($('maxCost').value);
@@ -1156,6 +1206,7 @@ function update(){
  showPosition(now);drawFast();
 }
 speeds.forEach(b=>b.onclick=()=>{sec=Number(b.dataset.sec);speeds.forEach(x=>x.setAttribute('aria-pressed',String(b===x)));update()});
+$('candleSpeed').onchange=e=>{candleSec=Number(e.target.value);drawFast()};
 $('zoomBars').oninput=drawFast;$('maxCost').oninput=update;
 $('tradingModes').addEventListener('click',update);
 update();setInterval(update,500);
